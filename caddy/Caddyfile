@@ -1,0 +1,25 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$RAETIA_HOST} {
+	encode zstd gzip
+
+	@healthz path /healthz /readyz
+	handle @healthz {
+		reverse_proxy service:8080
+	}
+
+	handle /v1/* {
+		reverse_proxy service:8080
+	}
+
+	handle {
+		respond "Raetia service. See /v1/*." 200
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
