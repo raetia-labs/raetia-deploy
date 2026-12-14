@@ -26,8 +26,6 @@ services:
     # See ../scripts/openbao-init.sh (first-time) and ../scripts/openbao-unseal.sh (after restart).
     image: openbao/openbao:latest
     restart: unless-stopped
-    cap_add:
-      - IPC_LOCK
     environment:
       BAO_ADDR: http://127.0.0.1:8200
       BAO_API_ADDR: http://openbao:8200

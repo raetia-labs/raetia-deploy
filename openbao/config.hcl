@@ -19,5 +19,6 @@ cluster_addr = "http://openbao:8201"
 
 ui = false
 
-# mlock only works if the container has IPC_LOCK (compose sets it).
-disable_mlock = false
+# OpenBao has dropped support for the `disable_mlock` directive; mlock is
+# off by default. Protect the host by encrypting swap (ubuntu's
+# unattended-upgrades-friendly path) or disabling swap entirely.
