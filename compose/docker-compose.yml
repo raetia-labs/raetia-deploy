@@ -29,10 +29,10 @@ services:
     environment:
       BAO_ADDR: http://127.0.0.1:8200
       BAO_API_ADDR: http://openbao:8200
-    command: ["server", "-config=/openbao/config/config.hcl"]
+    command: ["server", "-config=/etc/openbao/config.hcl"]
     volumes:
-      - ./data/openbao:/openbao/data
-      - ../openbao/config.hcl:/openbao/config/config.hcl:ro
+      - openbao_data:/openbao/data
+      - ../openbao/config.hcl:/etc/openbao/config.hcl:ro
       - ../scripts:/openbao/scripts:ro
     networks: [raetia]
 
@@ -76,3 +76,6 @@ services:
 networks:
   raetia:
     driver: bridge
+
+volumes:
+  openbao_data:
