@@ -1,0 +1,31 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: ssh into VPS, pull repo + images, restart compose stack
+        uses: appleboy/ssh-action@v1
+        with:
+          host:     ${{ secrets.DEPLOY_SSH_HOST }}
+          username: ${{ secrets.DEPLOY_SSH_USER }}
+          key:      ${{ secrets.DEPLOY_SSH_KEY }}
+          port:     22
+          script_stop: true
+          script: |
+            set -euo pipefail
+            cd /opt/raetia-deploy
+            git pull --ff-only origin main
+            docker compose -f compose/docker-compose.yml --env-file .env pull
+            docker compose -f compose/docker-compose.yml --env-file .env up -d
+            docker system prune -f --filter "until=168h"
+            docker compose -f compose/docker-compose.yml --env-file .env ps
