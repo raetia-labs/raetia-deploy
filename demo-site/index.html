@@ -199,6 +199,18 @@
   .tnode .time { font-family: var(--mono); font-size: 11px; color: var(--ink-3); margin-top: 6px; }
   .tnode .hash { font-family: var(--mono); font-size: 11px; color: var(--ink-3); margin-top: 2px; overflow-wrap: anywhere; }
   .link { align-self: center; color: var(--ink-3); font-family: var(--mono); font-size: 14px; user-select: none; flex-shrink: 0; }
+  .chain-expand { margin-top: 12px; }
+  .chain-toggle { font-size: 13px; padding: 7px 14px; }
+  .chain-full-wrap { margin-top: 14px; max-height: 380px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); }
+  .chain-full-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .chain-full-table thead th {
+    position: sticky; top: 0; background: var(--surface); color: var(--ink-3);
+    font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; font-size: 11px;
+    text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line);
+  }
+  .chain-full-table tbody td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .chain-full-table tbody tr:last-child td { border-bottom: 0; }
+  .chain-full-table td.mono { font-family: var(--mono); }
 
   /* collapsible technical detail */
   details.tech {
@@ -647,6 +659,10 @@ function renderScenario(sc) {
         <button class="primary" data-act="verifychain" data-sc="${sc.tab}">Verify entire chain</button>
       </div>
       <div class="timeline" id="timeline-${sc.tab}">loading…</div>
+      <div class="chain-expand">
+        <button class="ghost chain-toggle" data-act="togglechain" data-sc="${sc.tab}" id="togglechain-${sc.tab}">Show all events</button>
+      </div>
+      <div class="chain-full" id="chainfull-${sc.tab}" hidden></div>
       <div id="chainverdict-${sc.tab}"></div>
     </section>
 
@@ -905,6 +921,20 @@ async function onAction(e) {
 
     if (act === "deliver") { await openReceiverModal(sc); return; }
 
+    if (act === "togglechain") {
+      const panel = document.getElementById("chainfull-" + sc.tab);
+      const btn   = document.getElementById("togglechain-" + sc.tab);
+      if (panel.hidden) {
+        renderFullChain(sc);
+        panel.hidden = false;
+        btn.textContent = "Hide full list";
+      } else {
+        panel.hidden = true;
+        btn.textContent = `Show all ${sc._chain ? sc._chain.length : ""} events`.trim();
+      }
+      return;
+    }
+
     if (act === "verifychain") {
       const resp = await api("GET", "/v1/verify?tenant_id=" + encodeURIComponent(sc.tenant.tenant_id));
       const chainVerdict = document.getElementById("chainverdict-" + sc.tab);
@@ -937,7 +967,8 @@ async function refreshChain(sc) {
   const el = document.getElementById("timeline-" + sc.tab);
   if (!el) return;
   try {
-    const evs = await api("GET", "/v1/events?tenant_id=" + encodeURIComponent(sc.tenant.tenant_id) + "&limit=10");
+    const evs = await api("GET", "/v1/events?tenant_id=" + encodeURIComponent(sc.tenant.tenant_id) + "&limit=500");
+    sc._chain = evs;
     if (!evs.length) { el.innerHTML = `<div style="color:var(--ink-3);">No events yet.</div>`; return; }
     const tail = evs.slice(-6); // keep the timeline readable
     const cards = tail.map((ev, i) => {
@@ -957,9 +988,40 @@ async function refreshChain(sc) {
       ? `<div class="tnode" style="opacity:0.6;"><div class="seq">seq 1…${tail[0].seq - 1}</div><div class="who">earlier</div><div class="pol">(${evs.length - tail.length} events)</div></div><div class="link">⇢</div>`
       : "";
     el.innerHTML = leading + cards;
+
+    // Update the "Show all N events" button label with the real count
+    const toggleBtn = document.getElementById("togglechain-" + sc.tab);
+    if (toggleBtn) toggleBtn.textContent = `Show all ${evs.length} events`;
   } catch (err) {
     el.innerHTML = `<div style="color:var(--bad);">chain fetch failed: ${esc(err.message)}</div>`;
   }
+}
+
+function renderFullChain(sc) {
+  const el = document.getElementById("chainfull-" + sc.tab);
+  if (!el || !sc._chain || !sc._chain.length) return;
+  const rows = sc._chain.slice().reverse().map(ev => `
+    <tr>
+      <td class="mono">${esc(ev.seq)}</td>
+      <td class="mono">${esc(fmtTime(ev.time))}</td>
+      <td>${esc(ev.actor || "—")}</td>
+      <td>${esc(ev.policy || "—")}</td>
+      <td>${esc(ev.note || ev.action || "—")}</td>
+      <td>${esc(ev.result || "—")}</td>
+      <td class="mono">${esc(shortHex(ev.hash_hex, 14))}</td>
+    </tr>`).join("");
+  el.innerHTML = `
+    <div class="chain-full-wrap">
+      <table class="chain-full-table">
+        <thead>
+          <tr><th>seq</th><th>time (UTC)</th><th>actor</th><th>policy</th><th>note</th><th>result</th><th>hash</th></tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    <div style="margin-top:8px; font-size:12px; color: var(--ink-3);">
+      Newest first. Each row's hash is sha256(previous hash || canonical event body). Changing any row invalidates every row above it.
+    </div>`;
 }
 
 document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("click", () => {
