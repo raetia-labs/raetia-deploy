@@ -12,7 +12,16 @@ updates:
       - dependencies
       - ci
 
-  # Compose file watches the images we pin via tags
+  # Compose file watches the images we pin via tags.
+  #
+  # IMPORTANT: Postgres is ignored for major-version bumps. Dependabot does
+  # not know that a Postgres major upgrade requires pg_upgrade or a
+  # dump/restore of the data volume — merging a 16 -> 17/18/19 PR would
+  # boot a new binary against an old data dir and refuse to start. Minor
+  # versions (16.4 -> 16.5) are safe and still flow through.
+  #
+  # OpenBao and Caddy are pinned to specific majors in compose.yml and
+  # get the same treatment: patch/minor OK, major is a planned migration.
   - package-ecosystem: docker-compose
     directory: "/compose"
     schedule:
@@ -24,3 +33,10 @@ updates:
     labels:
       - dependencies
       - docker
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "openbao/openbao"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "caddy"
+        update-types: ["version-update:semver-major"]
