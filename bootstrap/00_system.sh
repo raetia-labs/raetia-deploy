@@ -19,6 +19,14 @@ apt-get -yq install \
   ca-certificates curl gnupg git ufw fail2ban unattended-upgrades \
   rsync htop jq zsh vim
 
+# cosign for verifying cosign-signed container images from GHCR
+if ! command -v cosign >/dev/null 2>&1; then
+  COSIGN_VER="2.4.1"
+  curl -fsSL -o /usr/local/bin/cosign \
+    "https://github.com/sigstore/cosign/releases/download/v${COSIGN_VER}/cosign-linux-amd64"
+  chmod +x /usr/local/bin/cosign
+fi
+
 echo "[3/9] 4 GB swapfile"
 if [ ! -f /swapfile ]; then
   fallocate -l 4G /swapfile
