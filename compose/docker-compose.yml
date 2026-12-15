@@ -65,10 +65,17 @@ services:
     environment:
       RAETIA_HOST: ${RAETIA_HOST}
       ACME_EMAIL: ${ACME_EMAIL}
+      # Injected server-side into /demo-api/* calls; page JS never sees it.
+      # Set this in .env to the same value as RAETIA_WRITE_KEY (Phase A) or
+      # a scoped demo-only token (Phase B).
+      RAETIA_DEMO_WRITE_KEY: ${RAETIA_DEMO_WRITE_KEY:-}
     volumes:
       - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../caddy/sites.d:/etc/caddy/sites.d:ro
+      - ../demo-site:/srv/demo-site:ro
       - ./data/caddy:/data
       - ./data/caddy-config:/config
+      - ./data/caddy-logs:/var/log/caddy
     depends_on:
       - service
     networks: [raetia]

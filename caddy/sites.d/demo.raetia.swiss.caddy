@@ -1,0 +1,60 @@
+# demo.raetia.swiss — password-gated demo site
+#
+# - basic_auth protects every path; the site is never indexable
+# - /demo-api/* is a reverse-proxy to api.raetia.swiss that injects
+#   X-Raetia-Key server-side, so page JS never sees the secret
+# - everything else is a static file server rooted at /srv/demo-site
+#
+# The Caddy container needs RAETIA_DEMO_WRITE_KEY in its environment
+# (set via docker-compose env_file). Keep that file outside git.
+
+demo.raetia.swiss {
+    # Hard noindex for the whole site — we don't want search crawlers,
+    # archive bots, or AI scrapers near this. These headers apply to
+    # every response, including the login challenge page.
+    header {
+        X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
+        Referrer-Policy "no-referrer"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Strict-Transport-Security "max-age=31536000"
+        # The site calls /demo-api/* relative, and /demo-api is on this same
+        # origin thanks to the reverse_proxy below, so a tight CSP works.
+        Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    }
+
+    # Every path requires basic auth before anything else fires.
+    # The hash below is a placeholder — generate your own with
+    #   docker run --rm caddy caddy hash-password --plaintext 'YOUR-PASSWORD'
+    # and replace it.
+    basic_auth {
+        chandra $2a$14$REPLACE_WITH_BCRYPT_HASH_FROM_CADDY_HASH_PASSWORD
+    }
+
+    # /demo-api/* → api.raetia.swiss, with the write key injected.
+    # The strip_prefix drops /demo-api, so /demo-api/v1/sign becomes
+    # /v1/sign at the upstream.
+    handle_path /demo-api/* {
+        reverse_proxy https://api.raetia.swiss {
+            header_up Host api.raetia.swiss
+            header_up X-Raetia-Key {$RAETIA_DEMO_WRITE_KEY}
+            header_up -Cookie
+            header_up -Authorization
+            transport http {
+                tls
+            }
+        }
+    }
+
+    handle {
+        root * /srv/demo-site
+        encode gzip zstd
+        try_files {path} /index.html
+        file_server
+    }
+
+    log {
+        output file /var/log/caddy/demo.raetia.swiss.log
+        format json
+    }
+}

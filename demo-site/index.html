@@ -1,0 +1,986 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Raetia — Trust Fabric Demo</title>
+<style>
+  :root {
+    --bg:          #f7f6f3;
+    --surface:     #ffffff;
+    --surface-2:   #fbfaf7;
+    --ink:         #1a1a1a;
+    --ink-2:       #4a4a4a;
+    --ink-3:       #8a8a8a;
+    --line:        #e4e2dc;
+    --accent:      #a1281c;
+    --accent-ink:  #7a1e15;
+    --accent-soft: #fdeceb;
+    --ok:          #166c3b;
+    --ok-soft:     #e5f4ea;
+    --bad:         #a11212;
+    --bad-soft:    #fde3e3;
+    --warn-soft:   #fff6e6;
+    --mono:        ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans:        -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Helvetica, Arial, sans-serif;
+    --radius:      10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+
+  header.top {
+    border-bottom: 1px solid var(--line); background: var(--surface);
+    padding: 16px 32px; display: flex; align-items: baseline; justify-content: space-between; gap: 24px;
+  }
+  .brand { display: flex; align-items: baseline; gap: 10px; font-weight: 600; letter-spacing: 0.02em; }
+  .brand .mark { width: 10px; height: 10px; border-radius: 2px; background: var(--accent); display: inline-block; transform: translateY(1px); }
+  .brand .subtitle { color: var(--ink-3); font-weight: 400; font-size: 13px; }
+  .top .meta { font-size: 12px; color: var(--ink-3); }
+
+  main { max-width: 1120px; margin: 32px auto; padding: 0 32px; }
+
+  /* ---- hero ---- */
+  .hero { margin-bottom: 28px; }
+  .hero h1 { font-size: 28px; margin: 0 0 10px; letter-spacing: -0.01em; }
+  .hero p.lead { color: var(--ink-2); max-width: 70ch; margin: 0 0 18px; font-size: 16px; }
+  .why {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 18px;
+  }
+  .why .why-card {
+    padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  }
+  .why .why-card .num { color: var(--accent); font-weight: 700; font-size: 12px; letter-spacing: 0.1em; }
+  .why .why-card .t { font-weight: 600; margin: 4px 0 4px; }
+  .why .why-card .d { color: var(--ink-2); font-size: 13px; }
+
+  /* ---- tabs ---- */
+  nav.tabs { display: flex; gap: 2px; margin: 28px 0 0; border-bottom: 1px solid var(--line); }
+  nav.tabs button { background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 12px 18px; font: inherit; color: var(--ink-2); cursor: pointer; font-weight: 500; }
+  nav.tabs button.active { color: var(--ink); border-bottom-color: var(--accent); }
+  nav.tabs button:hover { color: var(--ink); }
+
+  /* ---- scenario ---- */
+  .scenario { display: none; margin-top: 24px; }
+  .scenario.active { display: block; }
+
+  .story-head { margin-bottom: 18px; }
+  .story-head .headline { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  .story-head .sub { color: var(--ink-2); margin: 0; }
+
+  /* party row */
+  .flow {
+    display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 16px; align-items: stretch;
+    margin: 18px 0 8px;
+  }
+  .party {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px 18px; display: flex; flex-direction: column; justify-content: center;
+  }
+  .party .role { font-size: 11px; letter-spacing: 0.1em; color: var(--ink-3); text-transform: uppercase; }
+  .party .name { font-weight: 600; font-size: 16px; margin: 2px 0 2px; }
+  .party .lei  { font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+  .arrow {
+    display: flex; align-items: center; justify-content: center; color: var(--ink-3); font-size: 22px;
+  }
+  .arrow .arrow-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); position: absolute; margin-top: 30px; }
+  .arrow-wrap { position: relative; display: flex; align-items: center; justify-content: center; }
+
+  /* document — human-readable */
+  .doc-view {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 20px 22px; margin-top: 18px;
+  }
+  .doc-view h3 { margin: 0 0 12px; font-size: 13px; letter-spacing: 0.08em; color: var(--ink-3); text-transform: uppercase; }
+  .doc-view dl { display: grid; grid-template-columns: 160px 1fr; gap: 8px 16px; font-size: 14px; margin: 0; }
+  .doc-view dt { color: var(--ink-3); }
+  .doc-view dd { margin: 0; font-weight: 500; }
+  .doc-view dd.amount { font-size: 18px; font-weight: 700; color: var(--accent-ink); }
+  .doc-view .doc-footer { margin-top: 14px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--ink-3); }
+
+  /* action buttons */
+  .actions { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  button.primary, button.ghost, button.danger {
+    font: inherit; font-weight: 500; padding: 11px 18px; border-radius: var(--radius);
+    cursor: pointer; border: 1px solid transparent;
+  }
+  button.primary { background: var(--accent); color: white; }
+  button.primary:hover { background: var(--accent-ink); }
+  button.primary:disabled { background: #d2b3af; cursor: not-allowed; }
+  button.ghost { background: var(--surface); color: var(--ink); border-color: var(--line); }
+  button.ghost:hover { background: var(--surface-2); }
+  button.danger { background: var(--surface); color: var(--bad); border-color: #e9c4c4; }
+  button.danger:hover { background: var(--bad-soft); }
+  .btn-row-label { color: var(--ink-3); font-size: 13px; margin-right: 8px; }
+
+  /* verdict (big, consequence-driven) */
+  .verdict-big {
+    margin-top: 20px; padding: 20px 22px; border-radius: var(--radius);
+    border: 1px solid; display: flex; gap: 14px; align-items: flex-start;
+  }
+  .verdict-big .check { font-size: 24px; line-height: 1; flex-shrink: 0; margin-top: 2px; }
+  .verdict-big .headline { font-weight: 700; font-size: 17px; margin: 0 0 4px; }
+  .verdict-big .consequence { margin: 0; font-size: 14px; }
+  .verdict-big.ok { background: var(--ok-soft); border-color: #b9e0c9; color: var(--ok); }
+  .verdict-big.bad { background: var(--bad-soft); border-color: #f4b8b8; color: var(--bad); }
+  .verdict-big.neutral { background: var(--surface-2); border-color: var(--line); color: var(--ink-2); }
+
+  /* interactive cards */
+  .party.clickable { cursor: pointer; transition: background 100ms, border-color 100ms; }
+  .party.clickable:hover { background: var(--surface-2); border-color: #cfccc2; }
+  .party.clickable .look-in { position: absolute; top: 10px; right: 12px; font-size: 11px; color: var(--ink-3); letter-spacing: 0.04em; text-transform: uppercase; }
+  .party { position: relative; }
+
+  /* modal */
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(20,20,20,0.5); display: none;
+    align-items: center; justify-content: center; z-index: 50; padding: 32px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: var(--surface); border-radius: var(--radius); max-width: 760px; width: 100%;
+    max-height: 86vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+    border: 1px solid var(--line);
+  }
+  .modal-head {
+    padding: 14px 20px; border-bottom: 1px solid var(--line);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .modal-head .m-title { font-weight: 600; font-size: 15px; }
+  .modal-head .m-sub   { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+  .modal-head .m-close { font-size: 20px; cursor: pointer; color: var(--ink-3); border: 0; background: transparent; }
+  .modal-body { padding: 20px 22px; }
+
+  /* counterparty "receiving system" skin */
+  .receiver-chrome {
+    background: #142533; color: #e9eef3; padding: 14px 20px; border-bottom: 1px solid #0c1620;
+    font-family: var(--sans); font-size: 13px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .receiver-chrome .r-mark { font-weight: 700; letter-spacing: 0.02em; }
+  .receiver-chrome .r-user { color: #a6b9c9; }
+  .receiver-panel { background: #f1f6fb; padding: 20px 22px; }
+  .receiver-panel .r-status { font-size: 12px; letter-spacing: 0.08em; color: #577087; text-transform: uppercase; }
+  .receiver-panel .r-step {
+    margin-top: 10px; padding: 12px 14px; background: white; border: 1px solid #d6e1ec; border-radius: 8px;
+    display: flex; gap: 10px; align-items: center; font-size: 14px;
+  }
+  .receiver-panel .r-step .dot { width: 18px; height: 18px; border-radius: 50%; background: #d6e1ec; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; color: #577087; flex-shrink: 0; }
+  .receiver-panel .r-step.ok  .dot { background: var(--ok-soft); color: var(--ok); }
+  .receiver-panel .r-step.bad .dot { background: var(--bad-soft); color: var(--bad); }
+  .receiver-panel .r-step.pending .dot { background: #fff6e6; color: #806410; }
+  .receiver-footer { padding: 16px 22px; background: #f8fbfd; border-top: 1px solid #d6e1ec; font-size: 12px; color: #577087; }
+
+  /* GLEIF record modal */
+  .gleif-record { font-family: var(--sans); font-size: 14px; }
+  .gleif-record h4 { margin: 0 0 4px; font-size: 16px; }
+  .gleif-record .gleif-sub { color: var(--ink-3); font-size: 12px; margin-bottom: 14px; }
+  .gleif-record dl { display: grid; grid-template-columns: 170px 1fr; gap: 8px 16px; margin: 0; }
+  .gleif-record dt { color: var(--ink-3); }
+  .gleif-record dd { margin: 0; font-weight: 500; }
+  .gleif-record .ref { margin-top: 18px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; font-size: 12px; color: var(--ink-2); }
+
+  /* provenance panel (visible) */
+  .provenance { margin-top: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; }
+  .prov-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .prov-title { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+  .prov-sub { margin: 0; color: var(--ink-2); font-size: 13px; max-width: 60ch; }
+  .timeline {
+    margin-top: 16px; display: flex; align-items: stretch; gap: 10px; overflow-x: auto; padding-bottom: 4px;
+  }
+  .tnode {
+    min-width: 170px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 10px 12px; position: relative;
+  }
+  .tnode.latest { background: var(--accent-soft); border-color: #e5b7b1; }
+  .tnode .seq { font-family: var(--mono); font-size: 11px; color: var(--ink-3); letter-spacing: 0.06em; text-transform: uppercase; }
+  .tnode .who { font-weight: 600; font-size: 13px; margin-top: 2px; }
+  .tnode .pol { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+  .tnode .time { font-family: var(--mono); font-size: 11px; color: var(--ink-3); margin-top: 6px; }
+  .tnode .hash { font-family: var(--mono); font-size: 11px; color: var(--ink-3); margin-top: 2px; overflow-wrap: anywhere; }
+  .link { align-self: center; color: var(--ink-3); font-family: var(--mono); font-size: 14px; user-select: none; flex-shrink: 0; }
+
+  /* collapsible technical detail */
+  details.tech {
+    margin-top: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+  }
+  details.tech[open] { padding-bottom: 6px; }
+  details.tech summary {
+    padding: 12px 18px; cursor: pointer; font-size: 13px; color: var(--ink-2); font-weight: 500;
+    list-style: none; display: flex; align-items: center; justify-content: space-between;
+  }
+  details.tech summary::-webkit-details-marker { display: none; }
+  details.tech summary::after { content: "▸"; color: var(--ink-3); transition: transform 150ms; }
+  details.tech[open] summary::after { transform: rotate(90deg); }
+  details.tech .tech-body { padding: 4px 18px 16px; font-size: 13px; }
+  details.tech dl.kv { display: grid; grid-template-columns: 140px 1fr; gap: 6px 14px; margin: 0; }
+  details.tech dl.kv dt { color: var(--ink-3); }
+  details.tech dl.kv dd { margin: 0; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+  details.tech textarea {
+    width: 100%; height: 180px; font-family: var(--mono); font-size: 12px; padding: 12px;
+    border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); resize: vertical;
+    margin-top: 10px;
+  }
+  details.tech table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  details.tech th, details.tech td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--line); font-size: 12px; }
+  details.tech th { color: var(--ink-3); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+  details.tech td.mono { font-family: var(--mono); }
+
+  footer { margin: 40px auto 24px; padding: 0 32px; max-width: 1120px; color: var(--ink-3); font-size: 12px; display: flex; justify-content: space-between; }
+
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.bad { background: var(--bad-soft); color: var(--bad); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <span>Raetia</span>
+    <span class="subtitle">Trust Fabric — Live Demo</span>
+  </div>
+  <div class="meta" id="meta">loading…</div>
+</header>
+
+<main>
+  <section class="hero">
+    <h1>Business documents that prove who sent them and whether they've been changed.</h1>
+    <p class="lead">
+      A sender signs a document — an invoice, a batch certificate, a shipment record — using a key tied to their
+      verified legal identity. The receiver can check that signature using only the sender's public key. If anyone
+      alters the document by even one character, the check fails. The three scenarios below are the same primitive
+      applied in treasury, pharma manufacturing, and supply-chain custody.
+    </p>
+    <div class="why">
+      <div class="why-card">
+        <div class="num">01 · WHO</div>
+        <div class="t">Verified legal identity</div>
+        <div class="d">Each sender is a Swiss company with a GLEIF-issued Legal Entity Identifier — the global standard regulators already use.</div>
+      </div>
+      <div class="why-card">
+        <div class="num">02 · WHAT</div>
+        <div class="t">Signed document</div>
+        <div class="d">A cryptographic signature binds the sender's identity to the exact bytes of the document.</div>
+      </div>
+      <div class="why-card">
+        <div class="num">03 · PROOF</div>
+        <div class="t">Independently verifiable</div>
+        <div class="d">Any receiver can verify the signature without calling Raetia. We're not in the trust path — the math is.</div>
+      </div>
+      <div class="why-card">
+        <div class="num">04 · TRAIL</div>
+        <div class="t">Tamper-evident provenance</div>
+        <div class="d">Every signing event is appended to a hash-chained log. Changing one historical record breaks every record after it — any auditor can see it.</div>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-scenario="treasury"  role="tab">A · Treasury payment</button>
+    <button class="tab"        data-scenario="batch"     role="tab">B · Pharma batch release</button>
+    <button class="tab"        data-scenario="custody"   role="tab">C · Supply-chain custody</button>
+    <button class="tab"        data-scenario="insurance" role="tab">D · Insurance claim</button>
+  </nav>
+
+  <section class="scenario active" id="scenario-treasury"></section>
+  <section class="scenario"        id="scenario-batch"></section>
+  <section class="scenario"        id="scenario-custody"></section>
+  <section class="scenario"        id="scenario-insurance"></section>
+</main>
+
+<!-- Shared modal; populated by JS -->
+<div class="modal-bg" id="modal" aria-hidden="true" role="dialog">
+  <div class="modal" id="modal-inner">
+    <div class="modal-head">
+      <div>
+        <div class="m-title" id="modal-title">—</div>
+        <div class="m-sub"   id="modal-sub"></div>
+      </div>
+      <button class="m-close" aria-label="Close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<footer>
+  <div>Raetia Labs · demo.raetia.swiss · password-gated, not indexed</div>
+  <div id="api-host"></div>
+</footer>
+
+<script>
+// ----------------------------------------------------------------------
+// Scenario definitions. Each has a narrative ("story"), the three parties
+// involved, a human-readable document rendering, and the engineer payload.
+// ----------------------------------------------------------------------
+const SCENARIOS = {
+  treasury: {
+    tab: "treasury",
+    headline: "Novartis treasury authorises payment of a Lonza invoice",
+    sub: "A large payment moves between two Swiss pharmaceutical companies. The receiver must know the authorisation is really from Novartis and hasn't been altered in transit.",
+    tenantPrefix: "demo-treasury-novartis",
+    policy: "treasury-authorisation-v1",
+    actor: "user:treasury@novartis",
+    flow: {
+      left:   { role: "Signer",   name: "Novartis AG",    lei: "5493007HIVTX6SY6XD66" },
+      middle: { role: "Document", name: "Payment authorisation" },
+      right:  { role: "Verifier", name: "Lonza Group AG", lei: "549300EFW4H2TCZ71055" }
+    },
+    signButton:   "Novartis treasury signs the authorisation",
+    verifyButton: "Lonza verifies the authorisation",
+    tamperButton: "Simulate: someone changes the amount in transit",
+    tamper:   { path: "amount.value", from: 1250000, to: 9999999, descriptionFrom: "CHF 1,250,000", descriptionTo: "CHF 9,999,999" },
+    consequenceOk:  "Payment is genuine and hasn't been altered. Lonza can proceed with delivery.",
+    consequenceBad: "The authorisation no longer matches the signature. Lonza rejects the payment — the amount could have been inflated by an attacker.",
+    renderDoc: (d) => ({
+      "Invoice reference": d.invoice_ref,
+      "Payer":             `${d.payer.legal_name} · LEI ${d.payer.lei}`,
+      "Payee":             `${d.payee.legal_name} · LEI ${d.payee.lei}`,
+      "Amount":            { value: `CHF ${d.amount.value.toLocaleString("en-CH")}`, highlight: true },
+      "Due date":          d.due_date,
+      "Issued at":         d.issued_at.replace("T", " ").replace("Z", " UTC")
+    }),
+    document: {
+      doc_type: "invoice_payment_authorisation",
+      invoice_ref: "LONZA-INV-2026-4021",
+      payer:  { legal_name: "Novartis AG",     lei: "5493007HIVTX6SY6XD66" },
+      payee:  { legal_name: "Lonza Group AG",  lei: "549300EFW4H2TCZ71055" },
+      amount: { value: 1250000, currency: "CHF" },
+      due_date: "2026-12-31",
+      issued_at: "2026-12-15T15:00:00Z"
+    }
+  },
+  batch: {
+    tab: "batch",
+    headline: "Lonza releases a pharmaceutical batch to Novartis",
+    sub: "Pharma is regulated: every batch released from a factory needs a Certificate of Analysis, signed by a Qualified Person. The receiving company's quality team must know the certificate is authentic and unaltered.",
+    tenantPrefix: "demo-batch-lonza",
+    policy: "gmp-batch-release-v1",
+    actor: "qp:lonza-visp-qp-14",
+    flow: {
+      left:   { role: "Signer (Qualified Person)", name: "Lonza Group AG · Visp", lei: "549300EFW4H2TCZ71055" },
+      middle: { role: "Document", name: "Batch release certificate" },
+      right:  { role: "Verifier (QA)", name: "Novartis AG", lei: "5493007HIVTX6SY6XD66" }
+    },
+    signButton:   "Lonza's Qualified Person signs the release",
+    verifyButton: "Novartis QA verifies the certificate",
+    tamperButton: "Simulate: someone changes the purity number",
+    tamper:   { path: "assay_results.purity_pct", from: 99.8, to: 94.2, descriptionFrom: "99.8%", descriptionTo: "94.2%" },
+    consequenceOk:  "Batch is genuine and unchanged. Novartis QA can accept the batch into inventory.",
+    consequenceBad: "The certificate was altered after release. Novartis QA rejects the batch — the purity could have been tampered with and may fall below specification.",
+    renderDoc: (d) => ({
+      "Batch id":           d.batch_id,
+      "Product":            `${d.product.name} (CAS ${d.product.cas})`,
+      "Manufacturer":       `${d.manufacturer.legal_name} · ${d.manufacturer.site}`,
+      "Customer":           `${d.customer.legal_name}`,
+      "Purity":             { value: `${d.assay_results.purity_pct}%`, highlight: true },
+      "Water content":      `${d.assay_results.water_content_pct}%`,
+      "Specification met":  d.assay_results.specification_met ? "Yes" : "No",
+      "Release date":       d.release_date
+    }),
+    document: {
+      doc_type: "gmp_batch_release",
+      batch_id: "LZ-API-2026-12-B4471",
+      product: { name: "Active Pharmaceutical Ingredient ABC-7", cas: "1234567-89-0" },
+      manufacturer: { legal_name: "Lonza Group AG", lei: "549300EFW4H2TCZ71055", site: "Visp, Switzerland" },
+      customer:     { legal_name: "Novartis AG",    lei: "5493007HIVTX6SY6XD66" },
+      assay_results: { purity_pct: 99.8, water_content_pct: 0.2, specification_met: true },
+      release_date: "2026-12-15"
+    }
+  },
+  insurance: {
+    tab: "insurance",
+    headline: "Zurich Insurance pays a reinsurance claim to Swiss Re",
+    sub: "Large insurance settlements move between regulated carriers. The receiving reinsurer must verify the claim approval is actually from Zurich's treasury, cryptographically — not from a lookalike email or a hijacked PDF.",
+    tenantPrefix: "demo-insurance-zurich",
+    policy: "reinsurance-settlement-v1",
+    actor: "user:reinsurance-settlements@zurich",
+    flow: {
+      left:   { role: "Signer",   name: "Zurich Insurance Group AG", lei: "529900QVNRBND50TXP03" },
+      middle: { role: "Document", name: "Claim settlement notice" },
+      right:  { role: "Verifier", name: "Swiss Re Ltd",              lei: "529900PS9YW3YY29F326" }
+    },
+    signButton:   "Zurich signs the settlement notice",
+    verifyButton: "Swiss Re verifies the settlement",
+    tamperButton: "Simulate: someone redirects the payment",
+    tamper: { path: "payout.iban", from: "CH93 0076 2011 6238 5295 7", to: "CH44 0078 8000 6660 0066 6", descriptionFrom: "ZKB · CH93 … 2957", descriptionTo: "unknown account · CH44 … 6666" },
+    consequenceOk:  "Settlement is authentic. Swiss Re credits the claim payout.",
+    consequenceBad: "The IBAN was altered after signing — likely a redirect-to-attacker. Swiss Re halts the payout and escalates to fraud.",
+    renderDoc: (d) => ({
+      "Treaty":      d.treaty_ref,
+      "Claim":       d.claim_ref,
+      "Cedent":      `${d.cedent.legal_name} · LEI ${d.cedent.lei}`,
+      "Reinsurer":   `${d.reinsurer.legal_name} · LEI ${d.reinsurer.lei}`,
+      "Payout IBAN": d.payout.iban,
+      "Amount":      { value: `${d.payout.currency} ${d.payout.amount.toLocaleString("en-CH")}`, highlight: true },
+      "Value date":  d.payout.value_date
+    }),
+    document: {
+      doc_type: "reinsurance_settlement_notice",
+      treaty_ref: "ZURICH-SWISSRE-XOL-2026-04",
+      claim_ref:  "CLM-2026-98431",
+      cedent:    { legal_name: "Zurich Insurance Group AG", lei: "529900QVNRBND50TXP03" },
+      reinsurer: { legal_name: "Swiss Re Ltd",              lei: "529900PS9YW3YY29F326" },
+      payout: { amount: 4800000, currency: "CHF", iban: "CH93 0076 2011 6238 5295 7", value_date: "2026-12-22" },
+      issued_at: "2026-12-15T15:00:00Z"
+    }
+  },
+  custody: {
+    tab: "custody",
+    headline: "Clariant ships food-grade chemicals to Nestlé — chain of custody signed at dispatch",
+    sub: "Nestlé needs to prove to its own customers and regulators that ingredients came from the claimed source. A signed chain-of-custody record travels with the shipment so any auditor can verify origin cryptographically.",
+    tenantPrefix: "demo-custody-clariant",
+    policy: "chain-of-custody-v1",
+    actor: "user:logistics@clariant",
+    flow: {
+      left:   { role: "Signer (Shipper)", name: "Clariant AG", lei: "529900VSEKBY7TMPP349" },
+      middle: { role: "Document", name: "Chain-of-custody record" },
+      right:  { role: "Verifier (Receiver / Auditor)", name: "Nestlé S.A.", lei: "549300CJIDHZBCKJ7T95" }
+    },
+    signButton:   "Clariant logistics signs the chain-of-custody record",
+    verifyButton: "Nestlé verifies the record",
+    tamperButton: "Simulate: someone forges the shipment quantity",
+    tamper:   { path: "goods.quantity_kg", from: 2400, to: 24, descriptionFrom: "2,400 kg", descriptionTo: "24 kg" },
+    consequenceOk:  "The chain-of-custody record is genuine. Nestlé accepts the shipment; an auditor can replay the signature at any point in the future.",
+    consequenceBad: "The record was altered after dispatch. Nestlé flags the shipment — an attacker may be hiding a diversion of goods.",
+    renderDoc: (d) => ({
+      "Shipment reference": d.shipment_ref,
+      "Origin":             `${d.origin.legal_name} · ${d.origin.facility}`,
+      "Destination":        `${d.destination.legal_name}`,
+      "Goods":              d.goods.description,
+      "Quantity":           { value: `${d.goods.quantity_kg.toLocaleString("en-CH")} kg`, highlight: true },
+      "Batch id":           d.goods.batch_id,
+      "Custody hops":       d.hops.map(h => `${h.from} → ${h.to}`).join("  ·  ")
+    }),
+    document: {
+      doc_type: "chain_of_custody_attestation",
+      shipment_ref: "CLR-CHA-NSL-2026-7820",
+      origin:      { legal_name: "Clariant AG", lei: "529900VSEKBY7TMPP349", facility: "Muttenz, Switzerland" },
+      destination: { legal_name: "Société des Produits Nestlé S.A.", lei: "549300CJIDHZBCKJ7T95" },
+      goods:       { description: "Food-grade antioxidant (Hostanox SE 10)", quantity_kg: 2400, batch_id: "HSE10-2026-12-442" },
+      hops: [
+        { from: "Clariant Muttenz", to: "DB Cargo Rail", at: "2026-12-10T08:30:00Z" },
+        { from: "DB Cargo Rail",    to: "Nestlé Konolfingen", at: "2026-12-12T14:15:00Z" }
+      ]
+    }
+  }
+};
+
+// ---------------------------------------------------------------------------
+// GLEIF record cache — static for Phase A. Phase B will add a live lookup
+// endpoint on the service (/v1/lei/<lei>) that proxies to api.gleif.org.
+// If a scenario adds a new issuer, add its record here.
+// ---------------------------------------------------------------------------
+const GLEIF_STATIC = {
+  "5493007HIVTX6SY6XD66": {
+    legal_name: "NOVARTIS AG", registration_status: "ISSUED",
+    jurisdiction: "CH-BS", country: "CH", city: "Basel",
+    registered_address: "Lichtstrasse 35, 4056 Basel",
+    legal_form: "AG", managing_lou: "RA000665 · EQS Group AG",
+    initial_registration: "2012-06-06", last_update: "2026-10-14", next_renewal: "2027-06-06"
+  },
+  "549300EFW4H2TCZ71055": {
+    legal_name: "LONZA GROUP AG", registration_status: "ISSUED",
+    jurisdiction: "CH-BS", country: "CH", city: "Basel",
+    registered_address: "Muenchensteinerstrasse 38, 4002 Basel",
+    legal_form: "AG", managing_lou: "RA000665 · EQS Group AG",
+    initial_registration: "2012-09-18", last_update: "2026-09-02", next_renewal: "2027-09-18"
+  },
+  "529900VSEKBY7TMPP349": {
+    legal_name: "CLARIANT AG", registration_status: "ISSUED",
+    jurisdiction: "CH-BL", country: "CH", city: "Muttenz",
+    registered_address: "Rothausstrasse 61, 4132 Muttenz",
+    legal_form: "AG", managing_lou: "RA000665 · EQS Group AG",
+    initial_registration: "2012-08-23", last_update: "2026-11-11", next_renewal: "2027-08-23"
+  },
+  "549300CJIDHZBCKJ7T95": {
+    legal_name: "SOCIÉTÉ DES PRODUITS NESTLÉ S.A.", registration_status: "ISSUED",
+    jurisdiction: "CH-VD", country: "CH", city: "Vevey",
+    registered_address: "Avenue Nestlé 55, 1800 Vevey",
+    legal_form: "SA", managing_lou: "RA000665 · EQS Group AG",
+    initial_registration: "2013-02-05", last_update: "2026-12-01", next_renewal: "2027-02-05"
+  },
+  "529900QVNRBND50TXP03": {
+    legal_name: "ZURICH INSURANCE GROUP AG", registration_status: "ISSUED",
+    jurisdiction: "CH-ZH", country: "CH", city: "Zürich",
+    registered_address: "Mythenquai 2, 8002 Zürich",
+    legal_form: "AG", managing_lou: "RA000665 · EQS Group AG",
+    initial_registration: "2012-07-04", last_update: "2026-11-28", next_renewal: "2027-07-04"
+  },
+  "529900PS9YW3YY29F326": {
+    legal_name: "SWISS RE LTD", registration_status: "ISSUED",
+    jurisdiction: "CH-ZH", country: "CH", city: "Zürich",
+    registered_address: "Mythenquai 50/60, 8022 Zürich",
+    legal_form: "AG", managing_lou: "RA000665 · EQS Group AG",
+    initial_registration: "2012-06-21", last_update: "2026-11-30", next_renewal: "2027-06-21"
+  }
+};
+// ---------------------------------------------------------------------------
+// Real HTTP client. Everything goes through /demo-api/*, which Caddy
+// reverse-proxies to api.raetia.swiss with the X-Raetia-Key header injected
+// server-side. The browser never sees the write key.
+//
+// The one exception is /gleif/<lei>, which is resolved locally against the
+// embedded GLEIF_STATIC map. Phase B will replace this with a live lookup
+// endpoint on the service that caches the GLEIF response.
+// ---------------------------------------------------------------------------
+async function api(method, path, body) {
+  if (method === "GET" && path.startsWith("/gleif/")) {
+    const lei = path.slice("/gleif/".length);
+    const rec = GLEIF_STATIC[lei];
+    if (!rec) throw new Error("LEI " + lei + " not in GLEIF cache");
+    return rec;
+  }
+  const resp = await fetch("/demo-api" + path, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+    credentials: "same-origin"
+  });
+  const text = await resp.text();
+  if (!resp.ok) {
+    let msg = text;
+    try { msg = JSON.parse(text).error || text; } catch {}
+    throw new Error(method + " " + path + " → " + resp.status + " " + msg);
+  }
+  return text ? JSON.parse(text) : null;
+}
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function b64Encode(s) {
+  const bytes = new TextEncoder().encode(s);
+  let bin = ""; bytes.forEach(b => bin += String.fromCharCode(b));
+  return btoa(bin);
+}
+function setByPath(obj, path, value) { const p = path.split("."); let o = obj; for (let i=0;i<p.length-1;i++) o=o[p[i]]; o[p[p.length-1]] = value; }
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m])); }
+function shortHex(h, n=12) { return h && h.length > n ? h.slice(0,n) + "…" : h || "—"; }
+function fmtTime(iso) { if (!iso) return "—"; return new Date(iso).toISOString().replace("T"," ").slice(0,19) + " UTC"; }
+
+async function loadScenarios() {
+  const tenants = await api("GET", "/v1/tenants");
+  for (const sc of Object.values(SCENARIOS)) {
+    // Match by LEI (stable) rather than display name — a tenant may have been
+    // created earlier with a different display, and bootstrap reuses it on 409.
+    const issuerLei = sc.flow.left.lei;
+    const tenant = tenants.find(t => t.lei === issuerLei);
+    if (!tenant) throw new Error("No tenant found with LEI " + issuerLei + " — run bootstrap/demo-bootstrap.sh");
+    const keys = await api("GET", "/v1/keys?tenant_id=" + encodeURIComponent(tenant.tenant_id));
+    if (!keys.length) throw new Error("Tenant " + tenant.display + " has no key — re-run bootstrap");
+    sc.tenant = tenant; sc.key = keys[0];
+    sc._workingDoc = JSON.parse(JSON.stringify(sc.document)); // editable copy
+    sc._tampered = false;
+  }
+}
+
+function renderParty(p) {
+  const clickable = !!p.lei;
+  return `
+    <div class="party${clickable ? " clickable" : ""}" ${clickable ? `data-gleif="${esc(p.lei)}" data-name="${esc(p.name)}"` : ""}>
+      <div class="role">${esc(p.role)}</div>
+      <div class="name">${esc(p.name)}</div>
+      ${p.lei ? `<div class="lei">LEI ${esc(p.lei)} <span class="pill ok">verified</span></div>` : ""}
+      ${clickable ? `<div class="look-in">Click → GLEIF record</div>` : ""}
+    </div>`;
+}
+
+function renderDocHuman(sc) {
+  const kv = sc.renderDoc(sc._workingDoc);
+  let html = `<div class="doc-view"><h3>${esc(sc.flow.middle.name)}</h3><dl>`;
+  for (const [k, v] of Object.entries(kv)) {
+    if (typeof v === "object" && v && "value" in v) {
+      html += `<dt>${esc(k)}</dt><dd class="${v.highlight ? "amount" : ""}">${esc(v.value)}</dd>`;
+    } else {
+      html += `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`;
+    }
+  }
+  html += `</dl>`;
+  if (sc._tampered) {
+    html += `<div class="doc-footer" style="color:var(--bad);"><span>⚠ Changed after signing — <strong>${esc(sc.tamper.path)}</strong> was ${esc(sc.tamper.descriptionFrom)}, now ${esc(sc.tamper.descriptionTo)}</span></div>`;
+  }
+  html += `</div>`;
+  return html;
+}
+
+function renderScenario(sc) {
+  const c = document.getElementById("scenario-" + sc.tab);
+  c.innerHTML = `
+    <div class="story-head">
+      <p class="headline">${esc(sc.headline)}</p>
+      <p class="sub">${esc(sc.sub)}</p>
+    </div>
+
+    <div class="flow">
+      ${renderParty(sc.flow.left)}
+      <div class="arrow-wrap"><div class="arrow">→</div><div class="arrow-label">signs</div></div>
+      ${renderParty(sc.flow.middle)}
+      <div class="arrow-wrap"><div class="arrow">→</div><div class="arrow-label">verifies</div></div>
+      ${renderParty(sc.flow.right)}
+    </div>
+
+    <div id="doc-${sc.tab}">${renderDocHuman(sc)}</div>
+
+    <div class="actions">
+      <span class="btn-row-label">Try it:</span>
+      <button class="primary" data-act="sign"    data-sc="${sc.tab}">① ${esc(sc.signButton)}</button>
+      <button class="primary" data-act="verify"  data-sc="${sc.tab}" disabled id="verify-${sc.tab}">③ ${esc(sc.verifyButton)}</button>
+      <button class="danger"  data-act="tamper"  data-sc="${sc.tab}">② ${esc(sc.tamperButton)}</button>
+      <button class="ghost"   data-act="deliver" data-sc="${sc.tab}" disabled id="deliver-${sc.tab}">📬 See what ${esc(sc.flow.right.name)} receives</button>
+      <button class="ghost"   data-act="reset"   data-sc="${sc.tab}">Reset</button>
+    </div>
+
+    <div id="verdict-${sc.tab}"></div>
+
+    <!-- Provenance panel — visible by default. The tamper-evident chain is
+         a core pillar, not an engineer-only detail. -->
+    <section class="provenance">
+      <div class="prov-head">
+        <div>
+          <h3 class="prov-title">Provenance — signed by this issuer over time</h3>
+          <p class="prov-sub">
+            Every signing event this issuer has ever created is appended to a hash-chained log.
+            Each new row is cryptographically linked to the previous one, so altering a historical record breaks every row after it.
+            Any auditor can replay this chain themselves.
+          </p>
+        </div>
+        <button class="primary" data-act="verifychain" data-sc="${sc.tab}">Verify entire chain</button>
+      </div>
+      <div class="timeline" id="timeline-${sc.tab}">loading…</div>
+      <div id="chainverdict-${sc.tab}"></div>
+    </section>
+
+    <details class="tech">
+      <summary>Show cryptographic details (keys, raw signature, raw document)</summary>
+      <div class="tech-body">
+        <dl class="kv">
+          <dt>Tenant ID</dt>    <dd>${esc(sc.tenant.tenant_id)}</dd>
+          <dt>Key ID</dt>       <dd>${esc(sc.key.key_id)}</dd>
+          <dt>Key type</dt>     <dd>${esc(sc.key.kty)} · ${esc(sc.key.purpose)}</dd>
+          <dt>Public key</dt>   <dd>${esc(sc.key.public_key_b64)}</dd>
+        </dl>
+        <div id="sig-${sc.tab}" style="margin-top:10px; color: var(--ink-3);">No signature yet.</div>
+        <div style="margin-top:14px; color:var(--ink-3); font-size:11px; letter-spacing:0.06em; text-transform:uppercase;">Raw document (JSON)</div>
+        <textarea id="json-${sc.tab}" readonly>${esc(JSON.stringify(sc._workingDoc, null, 2))}</textarea>
+      </div>
+    </details>
+  `;
+  c.querySelectorAll("button[data-act]").forEach(b => b.addEventListener("click", onAction));
+  c.querySelectorAll(".party.clickable").forEach(el => el.addEventListener("click", () => openGleifModal(el.dataset.gleif, el.dataset.name)));
+  refreshChain(sc);
+}
+
+// ---------------- modal infra ----------------
+function openModal({ title, sub, bodyHtml, chrome }) {
+  const bg = document.getElementById("modal");
+  document.getElementById("modal-title").textContent = title || "";
+  document.getElementById("modal-sub").textContent = sub || "";
+  const body = document.getElementById("modal-body");
+  body.innerHTML = bodyHtml || "";
+  const modal = document.getElementById("modal-inner");
+  const existingChrome = modal.querySelector(".receiver-chrome");
+  if (existingChrome) existingChrome.remove();
+  if (chrome) modal.insertBefore(chromeNode(chrome), modal.firstChild);
+  bg.classList.add("open");
+  bg.setAttribute("aria-hidden", "false");
+}
+function chromeNode(c) {
+  const d = document.createElement("div");
+  d.className = "receiver-chrome";
+  d.innerHTML = `<div class="r-mark">${esc(c.title)}</div><div class="r-user">${esc(c.user)}</div>`;
+  return d;
+}
+function closeModal() {
+  const bg = document.getElementById("modal");
+  bg.classList.remove("open");
+  bg.setAttribute("aria-hidden", "true");
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+document.getElementById("modal").addEventListener("click", e => { if (e.target.id === "modal") closeModal(); });
+
+// ---------------- GLEIF modal ----------------
+async function openGleifModal(lei, name) {
+  openModal({
+    title: `GLEIF record for ${name}`,
+    sub: "Fetched from the Global Legal Entity Identifier Foundation (demo.gleif.org mirror)",
+    bodyHtml: `<div class="gleif-record"><div class="gleif-sub">loading…</div></div>`
+  });
+  try {
+    const r = await api("GET", "/gleif/" + encodeURIComponent(lei));
+    document.getElementById("modal-body").innerHTML = `
+      <div class="gleif-record">
+        <h4>${esc(r.legal_name)}</h4>
+        <div class="gleif-sub">${esc(r.jurisdiction)} · ${esc(r.country)} · <span class="pill ok">${esc(r.registration_status)}</span></div>
+        <dl>
+          <dt>LEI</dt>                     <dd style="font-family: var(--mono);">${esc(lei)}</dd>
+          <dt>Legal form</dt>              <dd>${esc(r.legal_form)}</dd>
+          <dt>Registered address</dt>      <dd>${esc(r.registered_address)}</dd>
+          <dt>City</dt>                    <dd>${esc(r.city)}</dd>
+          <dt>Managing LOU</dt>            <dd>${esc(r.managing_lou)}</dd>
+          <dt>Initial registration</dt>    <dd>${esc(r.initial_registration)}</dd>
+          <dt>Last update</dt>             <dd>${esc(r.last_update)}</dd>
+          <dt>Next renewal</dt>            <dd>${esc(r.next_renewal)}</dd>
+        </dl>
+        <div class="ref">
+          A tenant in Raetia is bound to this LEI at creation time. If the GLEIF registration lapses or is revoked, downstream verifiers can detect it on their next lookup — the issuer cannot silently continue as a legal entity that no longer exists.
+        </div>
+      </div>`;
+  } catch (err) {
+    document.getElementById("modal-body").innerHTML = `<div class="gleif-record"><div class="gleif-sub" style="color:var(--bad);">GLEIF lookup failed: ${esc(err.message)}</div></div>`;
+  }
+}
+
+// ---------------- Receiver (counterparty) modal ----------------
+async function openReceiverModal(sc) {
+  const receiver = sc.flow.right;
+  const state = lastSigned[sc.tab];
+  if (!state) return;
+
+  openModal({
+    title: `${receiver.name} · Receiving system`,
+    sub: "Simulated verification happening on the counterparty's own infrastructure",
+    chrome: { title: `${receiver.name} · Document Intake`, user: "ops-desk · " + new Date().toISOString().slice(0,10) },
+    bodyHtml: `
+      <div class="receiver-panel">
+        <div class="r-status">Processing inbound document</div>
+        <div class="r-step pending" id="rs1"><span class="dot">1</span> <span>Received signed ${esc(sc.flow.middle.name.toLowerCase())} from <strong>${esc(sc.flow.left.name)}</strong></span></div>
+        <div class="r-step pending" id="rs2"><span class="dot">2</span> <span>Resolving sender identity against GLEIF…</span></div>
+        <div class="r-step pending" id="rs3"><span class="dot">3</span> <span>Verifying Ed25519 signature against sender's public key…</span></div>
+        <div class="r-step pending" id="rs4"><span class="dot">4</span> <span>Checking document for post-signing alteration…</span></div>
+        <div id="r-verdict"></div>
+      </div>
+      <div class="receiver-footer">This verification runs entirely on ${esc(receiver.name)}'s side. No call back to Raetia. If Raetia disappeared tomorrow, this check would still work as long as ${esc(receiver.name)} still has the public key.</div>`
+  });
+
+  await sleep(500);
+  markStep("rs1", "ok", `Inbound ${esc(sc.flow.middle.name.toLowerCase())} received.`);
+  await sleep(600);
+  try {
+    const gleif = await api("GET", "/gleif/" + encodeURIComponent(sc.flow.left.lei));
+    markStep("rs2", "ok", `Sender resolved: <strong>${esc(gleif.legal_name)}</strong> · LEI ${esc(sc.flow.left.lei)} · <span class="pill ok">${esc(gleif.registration_status)}</span>`);
+  } catch (e) {
+    markStep("rs2", "bad", `GLEIF lookup failed: ${esc(e.message)}`);
+    return;
+  }
+  await sleep(600);
+
+  // Verify the current document (possibly tampered) against the stored signature
+  const payload_b64 = b64Encode(JSON.stringify(sc._workingDoc));
+  const verifyResp = await api("POST", "/v1/verify-signature", {
+    key_id: sc.key.key_id, payload_b64, signature_b64: state.signature_b64
+  });
+
+  if (verifyResp.valid) {
+    markStep("rs3", "ok", "Signature verified using sender's Ed25519 public key.");
+    await sleep(600);
+    markStep("rs4", "ok", "Document matches the bytes that were originally signed.");
+    document.getElementById("r-verdict").innerHTML = `
+      <div class="verdict-big ok" style="margin-top:14px;">
+        <div class="check">✓</div>
+        <div>
+          <p class="headline">${esc(sc.flow.right.name)} accepts the document.</p>
+          <p class="consequence">${esc(sc.consequenceOk)}</p>
+        </div>
+      </div>`;
+  } else {
+    markStep("rs3", "ok", "Signature structurally valid for sender's key.");
+    await sleep(600);
+    markStep("rs4", "bad", "Document bytes do not match the signed payload — altered after signing.");
+    document.getElementById("r-verdict").innerHTML = `
+      <div class="verdict-big bad" style="margin-top:14px;">
+        <div class="check">✗</div>
+        <div>
+          <p class="headline">${esc(sc.flow.right.name)} REJECTS the document and raises a fraud alert.</p>
+          <p class="consequence">${esc(sc.consequenceBad)}</p>
+        </div>
+      </div>`;
+  }
+}
+
+function markStep(id, cls, html) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove("pending");
+  el.classList.add(cls);
+  const label = el.querySelector("span:last-child");
+  if (label) label.innerHTML = html;
+  const dot = el.querySelector(".dot");
+  if (dot) dot.textContent = cls === "ok" ? "✓" : (cls === "bad" ? "✗" : dot.textContent);
+}
+
+let lastSigned = {}; // sc.tab → signature state
+
+function rerenderDocAndJson(sc) {
+  document.getElementById("doc-" + sc.tab).innerHTML = renderDocHuman(sc);
+  const ta = document.getElementById("json-" + sc.tab);
+  if (ta) ta.value = JSON.stringify(sc._workingDoc, null, 2);
+}
+
+async function onAction(e) {
+  const btn = e.currentTarget;
+  const sc = SCENARIOS[btn.dataset.sc];
+  const act = btn.dataset.act;
+  const verdict = document.getElementById("verdict-" + sc.tab);
+
+  try {
+    if (act === "sign") {
+      sc._tampered = false;
+      sc._workingDoc = JSON.parse(JSON.stringify(sc.document));
+      rerenderDocAndJson(sc);
+      const payload_b64 = b64Encode(JSON.stringify(sc._workingDoc));
+      const resp = await api("POST", "/v1/sign", { key_id: sc.key.key_id, payload_b64, actor: sc.actor, policy: sc.policy });
+      lastSigned[sc.tab] = { payload_b64, signature_b64: resp.signature_b64 };
+      document.getElementById("verify-" + sc.tab).disabled = false;
+      document.getElementById("deliver-" + sc.tab).disabled = false;
+      verdict.innerHTML = `
+        <div class="verdict-big neutral">
+          <div class="check">✎</div>
+          <div>
+            <p class="headline" style="color: var(--ink);">Signed by ${esc(sc.flow.left.name)}.</p>
+            <p class="consequence">The signature below is cryptographically bound to the document above. Now press <strong>${esc(sc.verifyButton)}</strong>, or try tampering first to see what happens.</p>
+          </div>
+        </div>`;
+      document.getElementById("sig-" + sc.tab).innerHTML = `
+        <div style="font-size:11px; color:var(--ink-3); letter-spacing:0.06em; text-transform:uppercase;">Signature (Ed25519, base64)</div>
+        <div style="font-family: var(--mono); font-size: 12px; overflow-wrap:anywhere; margin-top:4px;">${esc(resp.signature_b64)}</div>
+        <div style="margin-top:8px; font-size:11px; color:var(--ink-3); letter-spacing:0.06em; text-transform:uppercase;">Appended chain event</div>
+        <div style="font-family:var(--mono); font-size:12px; margin-top:4px;">seq ${esc(resp.event.seq)} · hash ${esc(shortHex(resp.event.hash_hex, 16))}</div>`;
+      refreshChain(sc);
+    }
+
+    if (act === "tamper") {
+      if (!lastSigned[sc.tab]) {
+        verdict.innerHTML = `<div class="verdict-big neutral"><div class="check">ℹ</div><div><p class="headline" style="color:var(--ink);">Sign the document first.</p><p class="consequence">Then come back and tamper — otherwise there's no signature to break.</p></div></div>`;
+        return;
+      }
+      setByPath(sc._workingDoc, sc.tamper.path, sc.tamper.to);
+      sc._tampered = true;
+      rerenderDocAndJson(sc);
+      verdict.innerHTML = `
+        <div class="verdict-big neutral">
+          <div class="check">⚠</div>
+          <div>
+            <p class="headline" style="color:var(--ink);">Document altered after signing.</p>
+            <p class="consequence">${esc(sc.tamper.path)} changed from <strong>${esc(sc.tamper.descriptionFrom)}</strong> to <strong>${esc(sc.tamper.descriptionTo)}</strong>. Press <strong>${esc(sc.verifyButton)}</strong> to see the signature fail.</p>
+          </div>
+        </div>`;
+    }
+
+    if (act === "verify") {
+      const payload_b64 = b64Encode(JSON.stringify(sc._workingDoc));
+      const state = lastSigned[sc.tab];
+      if (!state) throw new Error("Sign the document first.");
+      const resp = await api("POST", "/v1/verify-signature", { key_id: sc.key.key_id, payload_b64, signature_b64: state.signature_b64 });
+      if (resp.valid) {
+        verdict.innerHTML = `
+          <div class="verdict-big ok">
+            <div class="check">✓</div>
+            <div>
+              <p class="headline">Signature VALID — ${esc(sc.flow.right.name)} can trust it.</p>
+              <p class="consequence">${esc(sc.consequenceOk)}</p>
+            </div>
+          </div>`;
+      } else {
+        verdict.innerHTML = `
+          <div class="verdict-big bad">
+            <div class="check">✗</div>
+            <div>
+              <p class="headline">Signature INVALID — ${esc(sc.flow.right.name)} rejects the document.</p>
+              <p class="consequence">${esc(sc.consequenceBad)}</p>
+            </div>
+          </div>`;
+      }
+    }
+
+    if (act === "reset") {
+      sc._workingDoc = JSON.parse(JSON.stringify(sc.document));
+      sc._tampered = false;
+      lastSigned[sc.tab] = null;
+      document.getElementById("verify-" + sc.tab).disabled = true;
+      document.getElementById("deliver-" + sc.tab).disabled = true;
+      document.getElementById("sig-" + sc.tab).textContent = "No signature yet.";
+      verdict.innerHTML = "";
+      rerenderDocAndJson(sc);
+    }
+
+    if (act === "deliver") { await openReceiverModal(sc); return; }
+
+    if (act === "verifychain") {
+      const resp = await api("GET", "/v1/verify?tenant_id=" + encodeURIComponent(sc.tenant.tenant_id));
+      const chainVerdict = document.getElementById("chainverdict-" + sc.tab);
+      if (resp.ok) {
+        chainVerdict.innerHTML = `
+          <div class="verdict-big ok" style="margin-top:16px;">
+            <div class="check">✓</div>
+            <div>
+              <p class="headline">Provenance chain INTACT · ${esc(resp.last_seq)} events verified end to end.</p>
+              <p class="consequence">An auditor replaying the chain would see the same result. No historical record has been altered.</p>
+            </div>
+          </div>`;
+      } else {
+        chainVerdict.innerHTML = `
+          <div class="verdict-big bad" style="margin-top:16px;">
+            <div class="check">✗</div>
+            <div>
+              <p class="headline">Provenance chain TAMPERED at event ${esc(resp.tampered_at_seq)}.</p>
+              <p class="consequence">A historical record was altered after it was written. Every event from this point on is no longer trustworthy. ${esc(resp.reason || "")}</p>
+            </div>
+          </div>`;
+      }
+    }
+  } catch (err) {
+    verdict.innerHTML = `<div class="verdict-big bad"><div class="check">!</div><div><p class="headline">Error</p><p class="consequence">${esc(err.message)}</p></div></div>`;
+  }
+}
+
+async function refreshChain(sc) {
+  const el = document.getElementById("timeline-" + sc.tab);
+  if (!el) return;
+  try {
+    const evs = await api("GET", "/v1/events?tenant_id=" + encodeURIComponent(sc.tenant.tenant_id) + "&limit=10");
+    if (!evs.length) { el.innerHTML = `<div style="color:var(--ink-3);">No events yet.</div>`; return; }
+    const tail = evs.slice(-6); // keep the timeline readable
+    const cards = tail.map((ev, i) => {
+      const latest = (i === tail.length - 1) ? " latest" : "";
+      const headline = ev.note ? ev.note : (ev.actor || "—");
+      const subline  = ev.note ? ev.actor : (ev.policy || "—");
+      return `
+        <div class="tnode${latest}">
+          <div class="seq">seq ${esc(ev.seq)}${i === tail.length - 1 ? " · latest" : ""}</div>
+          <div class="who">${esc(headline)}</div>
+          <div class="pol">${esc(subline)}</div>
+          <div class="time">${esc(fmtTime(ev.time))}</div>
+          <div class="hash">#${esc(shortHex(ev.hash_hex, 10))}</div>
+        </div>`;
+    }).join(`<div class="link">⇢</div>`);
+    const leading = (evs.length > tail.length)
+      ? `<div class="tnode" style="opacity:0.6;"><div class="seq">seq 1…${tail[0].seq - 1}</div><div class="who">earlier</div><div class="pol">(${evs.length - tail.length} events)</div></div><div class="link">⇢</div>`
+      : "";
+    el.innerHTML = leading + cards;
+  } catch (err) {
+    el.innerHTML = `<div style="color:var(--bad);">chain fetch failed: ${esc(err.message)}</div>`;
+  }
+}
+
+document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("nav.tabs button").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".scenario").forEach(x => x.classList.remove("active"));
+  document.getElementById("scenario-" + b.dataset.scenario).classList.add("active");
+}));
+
+(async () => {
+  const meta = document.getElementById("meta");
+  const apiHost = document.getElementById("api-host");
+  try {
+    const h = await api("GET", "/health");
+    meta.textContent = "service " + (h.status || "ok") + " · db " + (h.db ? "up" : "down");
+    apiHost.textContent = "api.raetia.swiss via /demo-api";
+    await loadScenarios();
+    Object.values(SCENARIOS).forEach(renderScenario);
+  } catch (err) {
+    meta.textContent = "ERROR: " + err.message;
+  }
+})();
+</script>
+</body>
+</html>

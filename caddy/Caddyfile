@@ -2,6 +2,7 @@
 	email {$ACME_EMAIL}
 }
 
+# api.raetia.swiss — the service.
 {$RAETIA_HOST} {
 	encode zstd gzip
 
@@ -12,3 +13,8 @@
 		format json
 	}
 }
+
+# Pull in site-specific blocks (demo.raetia.swiss, future scenarios, …)
+# so this top-level file stays short and each site lives in its own
+# reviewable file under caddy/sites.d/.
+import /etc/caddy/sites.d/*.caddy
