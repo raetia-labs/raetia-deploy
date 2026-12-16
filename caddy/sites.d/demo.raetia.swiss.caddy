@@ -29,20 +29,30 @@ demo.raetia.swiss {
     }
 
     # Every path requires basic auth before anything else fires.
-    # The hash below is a placeholder — generate your own with
+    # Each `user hash` line is one account. Add more viewers by appending.
+    # Generate hashes with:
     #   docker run --rm caddy caddy hash-password --plaintext 'YOUR-PASSWORD'
-    # and replace it.
+    # The username is used as the sandbox owner — each basic-auth principal
+    # gets their own isolated sandbox tenants on first login.
     basic_auth {
         chandra $2a$14$REPLACE_WITH_BCRYPT_HASH_FROM_CADDY_HASH_PASSWORD
     }
 
-    # /demo-api/* → api.raetia.swiss, with the write key injected.
-    # The strip_prefix drops /demo-api, so /demo-api/v1/sign becomes
-    # /v1/sign at the upstream.
+    # /demo-api/* → api.raetia.swiss, with the write key AND the
+    # authenticated username injected. The strip_prefix drops /demo-api,
+    # so /demo-api/v1/sign becomes /v1/sign at the upstream.
+    #
+    # X-Demo-User carries the basic-auth principal through to the service
+    # so demo endpoints (sandbox provision/reset) can scope per viewer.
+    # We also DELETE any client-sent X-Demo-User header before trusting
+    # Caddy's version — belt and braces so an attacker can't forge it
+    # end-to-end (they'd also need to bypass basic_auth).
     handle_path /demo-api/* {
+        request_header -X-Demo-User
         reverse_proxy https://api.raetia.swiss {
             header_up Host api.raetia.swiss
             header_up X-Raetia-Key {$RAETIA_DEMO_WRITE_KEY}
+            header_up X-Demo-User  {http.auth.user.id}
             header_up -Cookie
             header_up -Authorization
             transport http {

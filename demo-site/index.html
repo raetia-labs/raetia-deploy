@@ -38,6 +38,13 @@
   .brand .mark { width: 10px; height: 10px; border-radius: 2px; background: var(--accent); display: inline-block; transform: translateY(1px); }
   .brand .subtitle { color: var(--ink-3); font-weight: 400; font-size: 13px; }
   .top .meta { font-size: 12px; color: var(--ink-3); }
+  .top-right { display: flex; align-items: center; gap: 12px; }
+  .sandbox-chip {
+    font-size: 12px; color: var(--ok); background: var(--ok-soft);
+    padding: 3px 10px; border-radius: 999px; letter-spacing: 0.02em;
+  }
+  .sandbox-chip #sandbox-user { font-family: var(--mono); font-weight: 600; }
+  .reset-btn { padding: 6px 12px; font-size: 13px; }
 
   main { max-width: 1120px; margin: 32px auto; padding: 0 32px; }
 
@@ -253,7 +260,15 @@
     <span>Raetia</span>
     <span class="subtitle">Trust Fabric — Live Demo</span>
   </div>
-  <div class="meta" id="meta">loading…</div>
+  <div class="top-right">
+    <span class="sandbox-chip" id="sandbox-chip" hidden>
+      your sandbox · <span id="sandbox-user">—</span>
+    </span>
+    <button class="ghost reset-btn" id="reset-sandbox-btn" hidden title="Clear every sign event in your sandbox for every scenario">
+      ↺ Reset my sandbox
+    </button>
+    <div class="meta" id="meta">loading…</div>
+  </div>
 </header>
 
 <main>
@@ -571,17 +586,49 @@ function shortHex(h, n=12) { return h && h.length > n ? h.slice(0,n) + "…" : h
 function fmtTime(iso) { if (!iso) return "—"; return new Date(iso).toISOString().replace("T"," ").slice(0,19) + " UTC"; }
 
 async function loadScenarios() {
+  // 1. Resolve the real (public anchor) tenant for each scenario by LEI.
+  //    We keep a handle on it so the viewer can inspect the "real" issuer's
+  //    historical chain via the "View public anchor history" link.
   const tenants = await api("GET", "/v1/tenants");
   for (const sc of Object.values(SCENARIOS)) {
-    // Match by LEI (stable) rather than display name — a tenant may have been
-    // created earlier with a different display, and bootstrap reuses it on 409.
     const issuerLei = sc.flow.left.lei;
-    const tenant = tenants.find(t => t.lei === issuerLei);
-    if (!tenant) throw new Error("No tenant found with LEI " + issuerLei + " — run bootstrap/demo-bootstrap.sh");
-    const keys = await api("GET", "/v1/keys?tenant_id=" + encodeURIComponent(tenant.tenant_id));
-    if (!keys.length) throw new Error("Tenant " + tenant.display + " has no key — re-run bootstrap");
-    sc.tenant = tenant; sc.key = keys[0];
-    sc._workingDoc = JSON.parse(JSON.stringify(sc.document)); // editable copy
+    const anchorTenant = tenants.find(t => t.lei === issuerLei);
+    if (!anchorTenant) throw new Error("No public-anchor tenant found with LEI " + issuerLei + " — run bootstrap/demo-bootstrap.sh");
+    const anchorKeys = await api("GET", "/v1/keys?tenant_id=" + encodeURIComponent(anchorTenant.tenant_id));
+    if (!anchorKeys.length) throw new Error("Public anchor for " + issuerLei + " has no key — re-run bootstrap");
+    sc.anchor = { tenant: anchorTenant, key: anchorKeys[0] };
+  }
+
+  // 2. Provision one sandbox tenant per scenario for this basic-auth user.
+  //    This is where the current viewer actually signs. Public anchors stay
+  //    read-only to the viewer; their own sandbox grows with their own events.
+  const req = {
+    scenarios: Object.values(SCENARIOS).map(sc => ({
+      id:  sc.tab,
+      lei: sc.flow.left.lei,
+    })),
+  };
+  const prov = await api("POST", "/v1/demo/sandbox/provision", req);
+  window.__demoUser = prov.user;
+  for (const sb of prov.sandboxes) {
+    const sc = SCENARIOS[sb.scenario_id];
+    if (!sc) continue;
+    sc.sandbox = sb;
+    // The rest of the page addresses sc.tenant / sc.key for signing — point
+    // those at the sandbox so every sign/verify/chain op is per-user isolated.
+    sc.tenant = {
+      tenant_id: sb.tenant_id,
+      display:   `sandbox/${prov.user}/${sb.scenario_id}`,
+      lei:       sb.v_lei,
+      legal_name: sb.legal_name,
+    };
+    sc.key = {
+      key_id: sb.key_id,
+      public_key_b64: sb.public_key_b64,
+      kty: "ed25519",
+      purpose: "sign",
+    };
+    sc._workingDoc = JSON.parse(JSON.stringify(sc.document));
     sc._tampered = false;
   }
 }
@@ -649,9 +696,9 @@ function renderScenario(sc) {
     <section class="provenance">
       <div class="prov-head">
         <div>
-          <h3 class="prov-title">Provenance — signed by this issuer over time</h3>
+          <h3 class="prov-title">Your sandbox chain</h3>
           <p class="prov-sub">
-            Every signing event this issuer has ever created is appended to a hash-chained log.
+            You're signing with your own isolated key under ${esc(sc.flow.left.name)}'s LEI. Only your events show up here.
             Each new row is cryptographically linked to the previous one, so altering a historical record breaks every row after it.
             Any auditor can replay this chain themselves.
           </p>
@@ -661,6 +708,7 @@ function renderScenario(sc) {
       <div class="timeline" id="timeline-${sc.tab}">loading…</div>
       <div class="chain-expand">
         <button class="ghost chain-toggle" data-act="togglechain" data-sc="${sc.tab}" id="togglechain-${sc.tab}">Show all events</button>
+        <button class="ghost chain-toggle" data-act="viewanchor"  data-sc="${sc.tab}" style="margin-left:6px;">View public anchor history →</button>
       </div>
       <div class="chain-full" id="chainfull-${sc.tab}" hidden></div>
       <div id="chainverdict-${sc.tab}"></div>
@@ -935,6 +983,11 @@ async function onAction(e) {
       return;
     }
 
+    if (act === "viewanchor") {
+      await openAnchorHistoryModal(sc);
+      return;
+    }
+
     if (act === "verifychain") {
       const resp = await api("GET", "/v1/verify?tenant_id=" + encodeURIComponent(sc.tenant.tenant_id));
       const chainVerdict = document.getElementById("chainverdict-" + sc.tab);
@@ -997,6 +1050,51 @@ async function refreshChain(sc) {
   }
 }
 
+// Opens a modal showing the PUBLIC anchor tenant's chain for this scenario.
+// Read-only — no sign/verify actions on the public anchor from the demo.
+async function openAnchorHistoryModal(sc) {
+  const anchor = sc.anchor;
+  if (!anchor) return;
+  openModal({
+    title: `Public anchor history — ${esc(sc.flow.left.name)}`,
+    sub: `Shared across all demo viewers. This is the chain that has been building against LEI ${anchor.tenant.lei}.`,
+    bodyHtml: `<div class="gleif-record"><div class="gleif-sub">loading…</div></div>`
+  });
+  try {
+    const evs = await api("GET", "/v1/events?tenant_id=" + encodeURIComponent(anchor.tenant.tenant_id) + "&limit=500");
+    const chain = await api("GET", "/v1/verify?tenant_id=" + encodeURIComponent(anchor.tenant.tenant_id));
+    const rows = evs.slice().reverse().map(ev => `
+      <tr>
+        <td class="mono">${esc(ev.seq)}</td>
+        <td class="mono">${esc(fmtTime(ev.time))}</td>
+        <td>${esc(ev.actor || "—")}</td>
+        <td>${esc(ev.policy || "—")}</td>
+        <td class="mono">${esc(shortHex(ev.hash_hex, 14))}</td>
+      </tr>`).join("");
+    document.getElementById("modal-body").innerHTML = `
+      <div class="gleif-record">
+        <h4>${esc(anchor.tenant.display)}</h4>
+        <div class="gleif-sub">
+          Tenant <span style="font-family:var(--mono);">${esc(anchor.tenant.tenant_id)}</span>
+          · <span class="pill ok">chain ${chain.ok ? "INTACT" : "TAMPERED"}</span>
+          · ${esc(evs.length)} events
+        </div>
+        <div class="chain-full-wrap" style="margin-top:14px;">
+          <table class="chain-full-table">
+            <thead><tr><th>seq</th><th>time (UTC)</th><th>actor</th><th>policy</th><th>hash</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+        <div class="ref">
+          This is the shared anchor every demo viewer sees. Your own sandbox events do <strong>not</strong> appear here; theirs don't appear in yours.
+        </div>
+      </div>`;
+  } catch (err) {
+    document.getElementById("modal-body").innerHTML =
+      `<div class="gleif-record"><div class="gleif-sub" style="color:var(--bad);">anchor fetch failed: ${esc(err.message)}</div></div>`;
+  }
+}
+
 function renderFullChain(sc) {
   const el = document.getElementById("chainfull-" + sc.tab);
   if (!el || !sc._chain || !sc._chain.length) return;
@@ -1030,6 +1128,30 @@ document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("cl
   document.getElementById("scenario-" + b.dataset.scenario).classList.add("active");
 }));
 
+// Reset the current viewer's sandbox (every scenario) — clears all events
+// in their sandbox tenants and re-renders chains. Public anchors untouched.
+document.getElementById("reset-sandbox-btn").addEventListener("click", async () => {
+  const btn = document.getElementById("reset-sandbox-btn");
+  const prev = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "resetting…";
+  try {
+    const r = await api("POST", "/v1/demo/sandbox/reset", {});
+    for (const sc of Object.values(SCENARIOS)) {
+      delete lastSigned[sc.tab];
+      sc._workingDoc = JSON.parse(JSON.stringify(sc.document));
+      sc._tampered = false;
+    }
+    Object.values(SCENARIOS).forEach(renderScenario);
+    btn.textContent = `cleared ${r.cleared_events} events`;
+    setTimeout(() => { btn.textContent = prev; btn.disabled = false; }, 2000);
+  } catch (err) {
+    btn.textContent = "reset failed";
+    setTimeout(() => { btn.textContent = prev; btn.disabled = false; }, 2500);
+    console.error(err);
+  }
+});
+
 (async () => {
   const meta = document.getElementById("meta");
   const apiHost = document.getElementById("api-host");
@@ -1038,6 +1160,12 @@ document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("cl
     meta.textContent = "service " + (h.status || "ok") + " · db " + (h.db ? "up" : "down");
     apiHost.textContent = "api.raetia.swiss via /demo-api";
     await loadScenarios();
+    // Surface the sandbox chip now that we know who the viewer is.
+    if (window.__demoUser) {
+      document.getElementById("sandbox-user").textContent = window.__demoUser;
+      document.getElementById("sandbox-chip").hidden = false;
+      document.getElementById("reset-sandbox-btn").hidden = false;
+    }
     Object.values(SCENARIOS).forEach(renderScenario);
   } catch (err) {
     meta.textContent = "ERROR: " + err.message;
