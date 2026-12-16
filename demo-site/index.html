@@ -45,6 +45,99 @@
   }
   .sandbox-chip #sandbox-user { font-family: var(--mono); font-weight: 600; }
   .reset-btn { padding: 6px 12px; font-size: 13px; }
+  .api-toggle {
+    padding: 6px 12px; font-size: 13px; font-family: var(--mono);
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .api-toggle .count {
+    display: none;
+    background: var(--ink);
+    color: white;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--sans);
+  }
+  .api-toggle .count.live { display: inline-block; }
+
+  /* ---- sidebar (API inspector) ---- */
+  .inspector {
+    position: fixed; top: 0; right: 0; width: 480px; height: 100vh;
+    background: var(--surface); border-left: 1px solid var(--line);
+    box-shadow: -8px 0 24px rgba(0,0,0,0.08);
+    transform: translateX(100%); transition: transform 180ms ease-out;
+    display: flex; flex-direction: column; z-index: 40;
+  }
+  .inspector.open { transform: translateX(0); }
+  .inspector .ins-head {
+    padding: 14px 18px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    flex-shrink: 0;
+  }
+  .inspector .ins-head .ttl { font-weight: 600; font-size: 14px; }
+  .inspector .ins-head .sub { font-size: 11px; color: var(--ink-3); margin-top: 2px; }
+  .inspector .ins-head .actions-right { display: flex; align-items: center; gap: 6px; }
+  .inspector .ins-head button {
+    background: transparent; border: 1px solid var(--line); border-radius: 6px;
+    padding: 5px 10px; font: inherit; font-size: 12px; color: var(--ink-2);
+    cursor: pointer;
+  }
+  .inspector .ins-head button:hover { background: var(--surface-2); color: var(--ink); }
+  .inspector .ins-body {
+    flex: 1 1 auto; overflow-y: auto; padding: 8px 10px; background: var(--surface-2);
+  }
+  .inspector .ins-empty {
+    text-align: center; color: var(--ink-3); padding: 32px 16px; font-size: 13px;
+  }
+  .ins-entry {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+    margin-bottom: 8px; overflow: hidden;
+  }
+  .ins-entry .ins-row {
+    display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px;
+    align-items: center; padding: 8px 10px; font-size: 12px; cursor: pointer;
+  }
+  .ins-entry .ins-row:hover { background: var(--surface-2); }
+  .ins-entry .method {
+    font-family: var(--mono); font-weight: 600; font-size: 10px;
+    padding: 2px 6px; border-radius: 4px; letter-spacing: 0.04em;
+    background: #e8e6df; color: var(--ink-2); min-width: 42px; text-align: center;
+  }
+  .ins-entry .method.POST   { background: #e2ecf6; color: #1d4e75; }
+  .ins-entry .method.GET    { background: #e8e6df; color: var(--ink-2); }
+  .ins-entry .method.DELETE { background: #f8dede; color: #902020; }
+  .ins-entry .path {
+    font-family: var(--mono); font-size: 12px; color: var(--ink);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .ins-entry .status {
+    font-family: var(--mono); font-weight: 600; font-size: 11px;
+    padding: 2px 6px; border-radius: 4px; min-width: 36px; text-align: center;
+  }
+  .ins-entry .status.ok   { background: var(--ok-soft);  color: var(--ok); }
+  .ins-entry .status.bad  { background: var(--bad-soft); color: var(--bad); }
+  .ins-entry .status.loc  { background: #ece6f6; color: #503a7a; }
+  .ins-entry .ms  { color: var(--ink-3); font-family: var(--mono); font-size: 11px; }
+  .ins-entry .ins-body2 {
+    display: none; border-top: 1px solid var(--line); padding: 8px 10px; background: var(--surface-2);
+  }
+  .ins-entry.open .ins-body2 { display: block; }
+  .ins-entry .ins-label {
+    font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3);
+    margin: 4px 0 2px;
+  }
+  .ins-entry pre.payload {
+    margin: 0; font-family: var(--mono); font-size: 11px; line-height: 1.4;
+    background: white; border: 1px solid var(--line); border-radius: 6px;
+    padding: 8px 10px; overflow-x: auto; white-space: pre-wrap; word-break: break-all;
+    max-height: 240px; overflow-y: auto; color: var(--ink);
+  }
+  .ins-entry pre.payload.empty { color: var(--ink-3); font-style: italic; }
+  .ins-entry .ins-meta {
+    font-family: var(--mono); font-size: 10px; color: var(--ink-3);
+    display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px;
+  }
 
   main { max-width: 1120px; margin: 32px auto; padding: 0 32px; }
 
@@ -267,9 +360,34 @@
     <button class="ghost reset-btn" id="reset-sandbox-btn" hidden title="Clear every sign event in your sandbox for every scenario">
       ↺ Reset my sandbox
     </button>
+    <button class="ghost api-toggle" id="api-toggle" title="Toggle API-call inspector  ( ? )">
+      <span>&lt;/&gt; API</span>
+      <span class="count" id="api-count">0</span>
+    </button>
     <div class="meta" id="meta">loading…</div>
   </div>
 </header>
+
+<!-- API-call inspector. Pure frontend: intercepts every call made by api()
+     and logs it here. Hidden by default; toggle button in top bar; `?` key
+     also toggles. State persists in sessionStorage so refreshing a tab
+     preserves the log. Nothing in here affects demo behaviour — it only
+     mirrors calls. -->
+<aside class="inspector" id="inspector" aria-hidden="true" role="complementary">
+  <div class="ins-head">
+    <div>
+      <div class="ttl">API calls</div>
+      <div class="sub">Every call this page makes to <code>/demo-api</code> (and local <code>/gleif/</code> lookups). Click a row to see payloads.</div>
+    </div>
+    <div class="actions-right">
+      <button id="api-clear" title="Clear the inspector log">Clear</button>
+      <button id="api-close" aria-label="Close inspector">×</button>
+    </div>
+  </div>
+  <div class="ins-body" id="ins-body">
+    <div class="ins-empty" id="ins-empty">No calls yet. Interact with the demo and they'll appear here, newest first.</div>
+  </div>
+</aside>
 
 <main>
   <section class="hero">
@@ -574,6 +692,145 @@ async function api(method, path, body) {
   return text ? JSON.parse(text) : null;
 }
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ---------------------------------------------------------------------------
+// API-call inspector.
+//
+// We wrap the real api() function so every call pushes a log entry into a
+// session-scoped array, renders it into the inspector drawer, and bumps the
+// counter badge. Open/close via the top-bar toggle or the "?" key. State
+// persists in sessionStorage so a page reload doesn't wipe the trail.
+// ---------------------------------------------------------------------------
+const INS_STORAGE_KEY = "raetia-demo-inspector-log";
+const INS_MAX_ENTRIES = 200;
+let insEntries = [];
+try {
+  const raw = sessionStorage.getItem(INS_STORAGE_KEY);
+  if (raw) insEntries = JSON.parse(raw);
+} catch { insEntries = []; }
+
+function insPersist() {
+  try { sessionStorage.setItem(INS_STORAGE_KEY, JSON.stringify(insEntries)); } catch {}
+}
+
+function insBumpCount() {
+  const c = document.getElementById("api-count");
+  if (!c) return;
+  c.textContent = String(insEntries.length);
+  c.classList.toggle("live", insEntries.length > 0);
+}
+
+function insClassifyStatus(status, path) {
+  if (path && path.startsWith("/gleif/")) return "loc"; // served from local cache, not HTTP
+  if (status >= 200 && status < 300) return "ok";
+  if (status >= 400) return "bad";
+  return "ok";
+}
+
+function insPretty(value) {
+  if (value === undefined || value === null) return "";
+  try {
+    const parsed = typeof value === "string" ? JSON.parse(value) : value;
+    return JSON.stringify(parsed, null, 2);
+  } catch {
+    return typeof value === "string" ? value : String(value);
+  }
+}
+
+function insRenderEntry(entry) {
+  const body = document.getElementById("ins-body");
+  if (!body) return;
+  const empty = document.getElementById("ins-empty");
+  if (empty) empty.style.display = "none";
+
+  const el = document.createElement("div");
+  el.className = "ins-entry";
+  const statusCls = insClassifyStatus(entry.status, entry.path);
+  const statusTxt = entry.error ? "ERR" : String(entry.status || "");
+  el.innerHTML = `
+    <div class="ins-row">
+      <span class="method ${esc(entry.method)}">${esc(entry.method)}</span>
+      <span class="path" title="${esc(entry.path)}">${esc(entry.path)}</span>
+      <span class="status ${statusCls}">${esc(statusTxt)}</span>
+      <span class="ms">${esc(entry.ms)}ms</span>
+    </div>
+    <div class="ins-body2">
+      <div class="ins-label">Request</div>
+      <pre class="payload${entry.request ? "" : " empty"}">${esc(entry.request ? insPretty(entry.request) : "(no body)")}</pre>
+      <div class="ins-label">Response</div>
+      <pre class="payload${entry.response ? "" : " empty"}">${esc(entry.response ? insPretty(entry.response) : "(empty)")}</pre>
+      <div class="ins-meta">
+        <span>${esc(entry.time)}</span>
+        <span>${statusCls === "loc" ? "local (not over the wire)" : "via /demo-api → api.raetia.swiss"}</span>
+      </div>
+    </div>`;
+  el.querySelector(".ins-row").addEventListener("click", () => el.classList.toggle("open"));
+  // Newest first.
+  body.insertBefore(el, body.firstChild === empty ? empty.nextSibling : body.firstChild);
+}
+
+function insLog(entry) {
+  entry.time = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC";
+  insEntries.unshift(entry);
+  if (insEntries.length > INS_MAX_ENTRIES) insEntries.length = INS_MAX_ENTRIES;
+  insPersist();
+  insBumpCount();
+  insRenderEntry(entry);
+}
+
+function insRedrawAll() {
+  const body = document.getElementById("ins-body");
+  if (!body) return;
+  body.innerHTML = `<div class="ins-empty" id="ins-empty">No calls yet. Interact with the demo and they'll appear here, newest first.</div>`;
+  if (!insEntries.length) return;
+  // Render oldest-first so unshift-order (newest first visually) is preserved.
+  for (let i = insEntries.length - 1; i >= 0; i--) insRenderEntry(insEntries[i]);
+}
+
+function insClear() {
+  insEntries = [];
+  insPersist();
+  insBumpCount();
+  insRedrawAll();
+}
+
+function insToggle(force) {
+  const aside = document.getElementById("inspector");
+  const willOpen = (typeof force === "boolean") ? force : !aside.classList.contains("open");
+  aside.classList.toggle("open", willOpen);
+  aside.setAttribute("aria-hidden", willOpen ? "false" : "true");
+}
+
+// Wrap api() so every call gets logged automatically.
+const _rawApi = api;
+api = async function(method, path, body) {
+  const t0 = performance.now();
+  try {
+    const resp = await _rawApi(method, path, body);
+    insLog({
+      method,
+      path,
+      status: 200, // _rawApi throws on non-2xx; mocks return directly
+      ms: Math.round(performance.now() - t0),
+      request: body,
+      response: resp,
+    });
+    return resp;
+  } catch (err) {
+    // Try to extract a status code from the error message produced by _rawApi.
+    const m = /→ (\d{3})/.exec(err.message || "");
+    insLog({
+      method,
+      path,
+      status: m ? Number(m[1]) : 0,
+      ms: Math.round(performance.now() - t0),
+      request: body,
+      response: err.message,
+      error: true,
+    });
+    throw err;
+  }
+};
 
 function b64Encode(s) {
   const bytes = new TextEncoder().encode(s);
@@ -1127,6 +1384,22 @@ document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("cl
   document.querySelectorAll(".scenario").forEach(x => x.classList.remove("active"));
   document.getElementById("scenario-" + b.dataset.scenario).classList.add("active");
 }));
+
+// Inspector wiring.
+document.getElementById("api-toggle").addEventListener("click", () => insToggle());
+document.getElementById("api-close").addEventListener("click", () => insToggle(false));
+document.getElementById("api-clear").addEventListener("click", insClear);
+document.addEventListener("keydown", (e) => {
+  // `?` toggles the inspector — skip when typing into a form field.
+  if (e.key !== "?" || e.repeat) return;
+  const t = e.target;
+  if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+  e.preventDefault();
+  insToggle();
+});
+// Paint whatever we restored from sessionStorage before any new calls fire.
+insRedrawAll();
+insBumpCount();
 
 // Reset the current viewer's sandbox (every scenario) — clears all events
 // in their sandbox tenants and re-renders chains. Public anchors untouched.
