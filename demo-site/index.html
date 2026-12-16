@@ -119,10 +119,33 @@
   .ins-entry .status.bad  { background: var(--bad-soft); color: var(--bad); }
   .ins-entry .status.loc  { background: #ece6f6; color: #503a7a; }
   .ins-entry .ms  { color: var(--ink-3); font-family: var(--mono); font-size: 11px; }
-  .ins-entry .ins-body2 {
-    display: none; border-top: 1px solid var(--line); padding: 8px 10px; background: var(--surface-2);
+  /* Highlights — for sign/verify/chain endpoints, surfaced inline.
+     This is the "cryptographic flow" view: signatures, hashes, linkage. */
+  .ins-highlights {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    padding: 8px 10px; border-top: 1px solid var(--line);
+    background: #fcfaf5;
   }
-  .ins-entry.open .ins-body2 { display: block; }
+  .ins-hl {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: white; border: 1px solid var(--line); border-radius: 6px;
+    padding: 3px 8px; font-size: 11px;
+  }
+  .ins-hl .hl-k { color: var(--ink-3); letter-spacing: 0.04em; text-transform: uppercase; font-size: 10px; }
+  .ins-hl .hl-v { color: var(--ink); }
+  .ins-hl .hl-v.mono { font-family: var(--mono); }
+  .ins-hl.link { background: var(--accent-soft); border-color: #e5b7b1; }
+  .ins-hl.link .hl-v { color: var(--accent-ink); font-weight: 600; }
+  .ins-hl.verdict { font-weight: 700; letter-spacing: 0.03em; padding: 3px 10px; }
+  .ins-hl.verdict.ok  { background: var(--ok-soft);  color: var(--ok);  border-color: #b9e0c9; }
+  .ins-hl.verdict.bad { background: var(--bad-soft); color: var(--bad); border-color: #f4b8b8; }
+
+  /* Request / response body — shown by default (no click needed).
+     Kept wrapped in .ins-body2 so the existing toggle logic still works
+     if we ever want to collapse again. */
+  .ins-entry .ins-body2 {
+    display: block; border-top: 1px solid var(--line); padding: 8px 10px; background: var(--surface-2);
+  }
   .ins-entry .ins-label {
     font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3);
     margin: 4px 0 2px;
@@ -737,6 +760,66 @@ function insPretty(value) {
   }
 }
 
+// For known cryptographic endpoints, pull the signature / hash / chain
+// fields out of request & response and surface them inline. This is the
+// "flow with hashes" view that technical reviewers want to see.
+function insHighlights(entry) {
+  const rows = [];
+  const req = entry.request || {};
+  const resp = (entry.response && typeof entry.response === "object") ? entry.response : {};
+
+  const push = (label, value, mono = true) => {
+    if (value === undefined || value === null || value === "") return;
+    rows.push({ label, value: String(value), mono });
+  };
+
+  if (entry.path.startsWith("/v1/sign") && entry.method === "POST") {
+    push("key id",            req.key_id);
+    push("payload (b64, in)", shortHex(req.payload_b64 || "", 32));
+    push("signature (out)",   shortHex(resp.signature_b64 || "", 40));
+    if (resp.event) {
+      push("event seq",       resp.event.seq, true);
+      push("prev hash",       resp.event.prev_hash_hex ? "#" + shortHex(resp.event.prev_hash_hex, 20) : "");
+      push("this hash",       resp.event.hash_hex       ? "#" + shortHex(resp.event.hash_hex, 20)       : "");
+      rows.push({ label: "chain link", value: `${shortHex(resp.event.prev_hash_hex || "", 10)}  →  ${shortHex(resp.event.hash_hex || "", 10)}`, mono: true, link: true });
+    }
+  } else if (entry.path.startsWith("/v1/verify-signature")) {
+    const valid = resp.valid === true;
+    rows.push({ label: "result", value: valid ? "VALID" : "INVALID", mono: false, verdict: valid ? "ok" : "bad" });
+    push("key id",             req.key_id);
+    push("public key (b64)",   shortHex(resp.public_key_b64 || "", 32));
+    if (resp.tenant_authority) {
+      push("signer legal name", resp.tenant_authority.legal_name, false);
+      push("signer LEI",        resp.tenant_authority.lei);
+    }
+    if (resp.reason) push("reason", resp.reason, false);
+  } else if (entry.path.startsWith("/v1/verify?tenant_id=")) {
+    const ok = resp.ok === true;
+    rows.push({ label: "chain", value: ok ? "INTACT" : "TAMPERED", mono: false, verdict: ok ? "ok" : "bad" });
+    push("last seq",           resp.last_seq);
+    push("last hash",          resp.last_hash_hex ? "#" + shortHex(resp.last_hash_hex, 20) : "");
+    if (!ok) push("broke at seq", resp.tampered_at_seq);
+  } else if (entry.path.startsWith("/v1/events?tenant_id=")) {
+    if (Array.isArray(entry.response)) push("events returned", entry.response.length, true);
+  } else if (entry.path.startsWith("/v1/demo/sandbox/provision")) {
+    if (Array.isArray(resp.sandboxes)) push("sandboxes ready", resp.sandboxes.length);
+    push("for user", resp.user);
+  } else if (entry.path.startsWith("/gleif/")) {
+    push("legal name",   resp.legal_name,    false);
+    push("jurisdiction", resp.jurisdiction);
+    push("status",       resp.registration_status);
+  }
+
+  if (!rows.length) return "";
+  const items = rows.map(r => {
+    if (r.verdict) return `<span class="ins-hl verdict ${r.verdict}">${esc(r.label)}: ${esc(r.value)}</span>`;
+    const cls = r.mono ? "mono" : "";
+    const link = r.link ? " link" : "";
+    return `<span class="ins-hl${link}"><span class="hl-k">${esc(r.label)}</span><span class="hl-v ${cls}">${esc(r.value)}</span></span>`;
+  }).join("");
+  return `<div class="ins-highlights">${items}</div>`;
+}
+
 function insRenderEntry(entry) {
   const body = document.getElementById("ins-body");
   if (!body) return;
@@ -754,6 +837,7 @@ function insRenderEntry(entry) {
       <span class="status ${statusCls}">${esc(statusTxt)}</span>
       <span class="ms">${esc(entry.ms)}ms</span>
     </div>
+    ${insHighlights(entry)}
     <div class="ins-body2">
       <div class="ins-label">Request</div>
       <pre class="payload${entry.request ? "" : " empty"}">${esc(entry.request ? insPretty(entry.request) : "(no body)")}</pre>
