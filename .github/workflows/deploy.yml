@@ -24,7 +24,18 @@ jobs:
             set -euo pipefail
             cd /opt/raetia-deploy
             git pull --ff-only origin main
-            docker compose -f compose/docker-compose.yml --env-file .env pull
-            docker compose -f compose/docker-compose.yml --env-file .env up -d
+
+            # Force the service image's :latest tag off the local daemon
+            # before pulling. Otherwise docker (occasionally) resolves
+            # ghcr.io/…/raetia-service:latest against the already-cached
+            # local image without re-fetching the registry manifest, and
+            # a published image goes undeployed. Costs a few extra MB of
+            # bandwidth per deploy; prevents silent stale-image drift.
+            docker image rm --force ghcr.io/raetia-labs/raetia-service:latest 2>/dev/null || true
+
+            # --policy always makes compose re-check the registry even if
+            # a matching tag is in the local cache. Compose v2.24+.
+            docker compose -f compose/docker-compose.yml --env-file .env pull --policy always
+            docker compose -f compose/docker-compose.yml --env-file .env up -d --remove-orphans
             docker system prune -f --filter "until=168h"
             docker compose -f compose/docker-compose.yml --env-file .env ps
