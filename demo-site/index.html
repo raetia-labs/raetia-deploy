@@ -798,7 +798,7 @@ function insHighlights(entry) {
     rows.push({ label: "chain", value: ok ? "INTACT" : "TAMPERED", mono: false, verdict: ok ? "ok" : "bad" });
     push("last seq",           resp.last_seq);
     push("last hash",          resp.last_hash_hex ? "#" + shortHex(resp.last_hash_hex, 20) : "");
-    if (!ok) push("broke at seq", resp.tampered_at_seq);
+    if (!ok) push("broke at seq", (resp.first_bad_seq ?? resp.tampered_at_seq));
   } else if (entry.path.startsWith("/v1/events?tenant_id=")) {
     if (Array.isArray(entry.response)) push("events returned", entry.response.length, true);
   } else if (entry.path.startsWith("/v1/demo/sandbox/provision")) {
@@ -1346,7 +1346,7 @@ async function onAction(e) {
           <div class="verdict-big bad" style="margin-top:16px;">
             <div class="check">✗</div>
             <div>
-              <p class="headline">Provenance chain TAMPERED at event ${esc(resp.tampered_at_seq)}.</p>
+              <p class="headline">Provenance chain TAMPERED at event ${esc((resp.first_bad_seq ?? resp.tampered_at_seq))}.</p>
               <p class="consequence">A historical record was altered after it was written. Every event from this point on is no longer trustworthy. ${esc(resp.reason || "")}</p>
             </div>
           </div>`;
