@@ -36,6 +36,16 @@ jobs:
             # --policy always makes compose re-check the registry even if
             # a matching tag is in the local cache. Compose v2.24+.
             docker compose -f compose/docker-compose.yml --env-file .env pull --policy always
+
+            # --force-recreate on the service container is NEEDED so that
+            # changes to .env (OPENBAO_TOKEN rotation, OPENCORPORATES_API_KEY,
+            # etc.) propagate. `docker compose up -d` alone reuses an
+            # existing container's resolved environment block — a silent
+            # stale-env trap we hit in production once already. Scoped to
+            # the service so caddy, postgres and openbao keep their long
+            # uptimes.
+            docker compose -f compose/docker-compose.yml --env-file .env up -d --remove-orphans --force-recreate service
             docker compose -f compose/docker-compose.yml --env-file .env up -d --remove-orphans
+
             docker system prune -f --filter "until=168h"
             docker compose -f compose/docker-compose.yml --env-file .env ps
