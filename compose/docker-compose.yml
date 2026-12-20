@@ -44,6 +44,10 @@ services:
         condition: service_healthy
       openbao:
         condition: service_started
+    volumes:
+      # Mount only the public cert file (not the key.pem next to it).
+      # Even a container escape can't reach the CA private key this way.
+      - ../data/pki/raetia-ca-root.pem:/pki/raetia-ca-root.pem:ro
     environment:
       BIND: ${BIND}
       DATABASE_URL: ${DATABASE_URL}
@@ -51,6 +55,7 @@ services:
       OPENBAO_TOKEN: ${OPENBAO_TOKEN}
       OPENCORPORATES_API_KEY: ${OPENCORPORATES_API_KEY:-}
       RAETIA_WRITE_KEY: ${RAETIA_WRITE_KEY}
+      RAETIA_CA_PATH: /pki/raetia-ca-root.pem
       MAX_BODY_BYTES: ${MAX_BODY_BYTES:-65536}
       REQUEST_TIMEOUT_SECS: ${REQUEST_TIMEOUT_SECS:-10}
       RUST_LOG: ${RUST_LOG}
