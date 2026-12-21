@@ -303,6 +303,21 @@
   .gleif-record dd { margin: 0; font-weight: 500; }
   .gleif-record .ref { margin-top: 18px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; font-size: 12px; color: var(--ink-2); }
 
+  /* X.509 cert viewer modal — shares shape with gleif-record */
+  .cert-record { font-family: var(--sans); font-size: 14px; }
+  .cert-record h4 { margin: 0 0 4px; font-size: 16px; }
+  .cert-record .cert-sub { color: var(--ink-3); font-size: 12px; margin-bottom: 14px; }
+  .cert-record dl { display: grid; grid-template-columns: 170px 1fr; gap: 8px 16px; margin: 0; }
+  .cert-record dt { color: var(--ink-3); }
+  .cert-record dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+  .cert-record dd.mono { font-family: var(--mono); font-size: 12px; font-weight: 400; }
+  .cert-record .ref { margin-top: 18px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; font-size: 12px; color: var(--ink-2); }
+  .cert-record details.pem { margin-top: 12px; }
+  .cert-record details.pem summary { cursor: pointer; font-size: 12px; color: var(--ink-3); padding: 6px 0; }
+  .cert-record details.pem pre { font-family: var(--mono); font-size: 11px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin: 6px 0 0; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
+  .party .cert-link { font-size: 11px; color: var(--accent); cursor: pointer; margin-top: 4px; letter-spacing: 0.02em; }
+  .party .cert-link:hover { text-decoration: underline; }
+
   /* provenance panel (visible) */
   .provenance { margin-top: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; }
   .prov-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
@@ -974,14 +989,21 @@ async function loadScenarios() {
   }
 }
 
-function renderParty(p) {
+function renderParty(p, opts = {}) {
   const clickable = !!p.lei;
+  // Only the signer card carries a cert key, passed by the scenario
+  // renderer via opts.certScTab. The cert link stops propagation so it
+  // doesn't also fire the GLEIF click handler.
+  const certLink = opts.certScTab
+    ? `<div class="cert-link" data-cert-sc="${esc(opts.certScTab)}" title="Open X.509 certificate issued by the Raetia Root CA">View X.509 cert →</div>`
+    : "";
   return `
     <div class="party${clickable ? " clickable" : ""}" ${clickable ? `data-gleif="${esc(p.lei)}" data-name="${esc(p.name)}"` : ""}>
       <div class="role">${esc(p.role)}</div>
       <div class="name">${esc(p.name)}</div>
       ${p.lei ? `<div class="lei">LEI ${esc(p.lei)} <span class="pill ok">verified</span></div>` : ""}
       ${clickable ? `<div class="look-in">Click → GLEIF record</div>` : ""}
+      ${certLink}
     </div>`;
 }
 
@@ -1012,7 +1034,7 @@ function renderScenario(sc) {
     </div>
 
     <div class="flow">
-      ${renderParty(sc.flow.left)}
+      ${renderParty(sc.flow.left, { certScTab: sc.tab })}
       <div class="arrow-wrap"><div class="arrow">→</div><div class="arrow-label">signs</div></div>
       ${renderParty(sc.flow.middle)}
       <div class="arrow-wrap"><div class="arrow">→</div><div class="arrow-label">verifies</div></div>
@@ -1072,6 +1094,12 @@ function renderScenario(sc) {
   `;
   c.querySelectorAll("button[data-act]").forEach(b => b.addEventListener("click", onAction));
   c.querySelectorAll(".party.clickable").forEach(el => el.addEventListener("click", () => openGleifModal(el.dataset.gleif, el.dataset.name)));
+  // Cert link lives INSIDE the signer card, which is also .clickable. Stop
+  // propagation so clicking "View X.509 cert" doesn't also open GLEIF.
+  c.querySelectorAll(".cert-link").forEach(el => el.addEventListener("click", ev => {
+    ev.stopPropagation();
+    openCertModal(el.dataset.certSc);
+  }));
   refreshChain(sc);
 }
 
@@ -1135,6 +1163,62 @@ async function openGleifModal(lei, name) {
   }
 }
 
+// ---------------- X.509 cert modal (Phase B·E1a Stage 4) ----------------
+// Fetches the signer's tenant cert from GET /v1/keys/{key_id} and renders
+// the parsed cert_info plus a collapsed raw PEM. The cert is issued by the
+// Raetia Root CA (pinned fingerprint visible on /.well-known/raetia-ca-root.pem)
+// so what the pilot sees here is the exact binding between the signing
+// Ed25519 key and the GLEIF LEI shown above.
+async function openCertModal(scTab) {
+  const sc = SCENARIOS[scTab];
+  if (!sc || !sc.key || !sc.key.key_id) return;
+  openModal({
+    title: `${sc.flow.left.name} · X.509 certificate`,
+    sub: "Issued by the Raetia Root CA. Binds the sender's Ed25519 public key to the ETSI 319 412-1 subject carrying their LEI.",
+    bodyHtml: `<div class="cert-record"><div class="cert-sub">loading…</div></div>`,
+  });
+  try {
+    const row = await api("GET", "/v1/keys/" + encodeURIComponent(sc.key.key_id));
+    if (!row.cert_info || !row.cert_pem) {
+      document.getElementById("modal-body").innerHTML = `
+        <div class="cert-record">
+          <div class="cert-sub" style="color:var(--bad);">
+            This key has no X.509 certificate attached. The service may not
+            have reached the OpenBao PKI engine at key-creation time; the
+            startup backfill retries on the next service restart.
+          </div>
+        </div>`;
+      return;
+    }
+    const i = row.cert_info;
+    document.getElementById("modal-body").innerHTML = `
+      <div class="cert-record">
+        <h4>${esc(sc.flow.left.name)}</h4>
+        <div class="cert-sub">Serial <span style="font-family: var(--mono);">${esc(i.serial_hex)}</span> · <span class="pill ok">Raetia Root CA</span></div>
+        <dl>
+          <dt>Subject</dt>                 <dd class="mono">${esc(i.subject)}</dd>
+          <dt>Issuer</dt>                  <dd class="mono">${esc(i.issuer)}</dd>
+          ${i.lei ? `<dt>Bound LEI</dt>     <dd style="font-family: var(--mono);">${esc(i.lei)}</dd>` : ""}
+          <dt>Valid from</dt>              <dd>${esc(i.not_before)}</dd>
+          <dt>Valid to</dt>                <dd>${esc(i.not_after)}</dd>
+          <dt>SHA-256 fingerprint</dt>     <dd class="mono">${esc(i.fingerprint_sha256)}</dd>
+        </dl>
+        <details class="pem">
+          <summary>Show raw PEM</summary>
+          <pre>${esc(row.cert_pem)}</pre>
+        </details>
+        <div class="ref">
+          A verifier pins the Raetia Root CA's SHA-256 fingerprint (served on
+          <span style="font-family: var(--mono);">/.well-known/raetia-ca-root.pem</span>)
+          once, then checks any received cert against it offline. No further
+          call to Raetia is required to establish trust.
+        </div>
+      </div>`;
+  } catch (err) {
+    document.getElementById("modal-body").innerHTML = `<div class="cert-record"><div class="cert-sub" style="color:var(--bad);">Cert lookup failed: ${esc(err.message)}</div></div>`;
+  }
+}
+
 // ---------------- Receiver (counterparty) modal ----------------
 async function openReceiverModal(sc) {
   const receiver = sc.flow.right;
@@ -1150,8 +1234,9 @@ async function openReceiverModal(sc) {
         <div class="r-status">Processing inbound document</div>
         <div class="r-step pending" id="rs1"><span class="dot">1</span> <span>Received signed ${esc(sc.flow.middle.name.toLowerCase())} from <strong>${esc(sc.flow.left.name)}</strong></span></div>
         <div class="r-step pending" id="rs2"><span class="dot">2</span> <span>Resolving sender identity against GLEIF…</span></div>
-        <div class="r-step pending" id="rs3"><span class="dot">3</span> <span>Verifying Ed25519 signature against sender's public key…</span></div>
-        <div class="r-step pending" id="rs4"><span class="dot">4</span> <span>Checking document for post-signing alteration…</span></div>
+        <div class="r-step pending" id="rs2a"><span class="dot">3</span> <span>Verifying X.509 certificate chains to the Raetia Root CA…</span></div>
+        <div class="r-step pending" id="rs3"><span class="dot">4</span> <span>Verifying Ed25519 signature against sender's public key…</span></div>
+        <div class="r-step pending" id="rs4"><span class="dot">5</span> <span>Checking document for post-signing alteration…</span></div>
         <div id="r-verdict"></div>
       </div>
       <div class="receiver-footer">This verification runs entirely on ${esc(receiver.name)}'s side. No call back to Raetia. If Raetia disappeared tomorrow, this check would still work as long as ${esc(receiver.name)} still has the public key.</div>`
@@ -1166,6 +1251,37 @@ async function openReceiverModal(sc) {
   } catch (e) {
     markStep("rs2", "bad", `GLEIF lookup failed: ${esc(e.message)}`);
     return;
+  }
+  await sleep(600);
+
+  // ---- Step rs2a: X.509 chain verification (Phase B·E1a Stage 4) ----
+  // Fetch the signer's tenant cert, send it to /v1/verify-cert-chain. The
+  // service checks DN match, validity window, and Ed25519 signature against
+  // the loaded Raetia Root CA. A pilot could equivalently run this check
+  // offline with `raetiactl ca verify --cert-file <pem>` — the endpoint
+  // exists so the demo can show the verdict inline. 503 means the service
+  // instance is missing its CA file; we degrade gracefully with a "skipped"
+  // note rather than failing the whole receive flow.
+  try {
+    const keyRow = await api("GET", "/v1/keys/" + encodeURIComponent(sc.key.key_id));
+    if (!keyRow.cert_pem) {
+      markStep("rs2a", "pending", `Skipped — this key has no X.509 cert attached.`);
+    } else {
+      const chain = await api("POST", "/v1/verify-cert-chain", { cert_pem: keyRow.cert_pem });
+      if (chain.valid) {
+        const fp = chain.ca && chain.ca.fingerprint_sha256 ? chain.ca.fingerprint_sha256 : "(no fingerprint)";
+        const fpShort = fp.length > 23 ? fp.slice(0, 23) + "…" : fp;
+        markStep("rs2a", "ok",
+          `Cert valid · chains to <strong>Raetia Root CA</strong> · fingerprint <span style="font-family: var(--mono);">${esc(fpShort)}</span>`);
+      } else {
+        markStep("rs2a", "bad", `Cert chain INVALID: ${esc(chain.reason || "unknown reason")}`);
+        return;
+      }
+    }
+  } catch (e) {
+    // SERVICE_UNAVAILABLE on this instance (CA not loaded) is non-fatal
+    // for the demo narrative — fall through to signature verify.
+    markStep("rs2a", "pending", `Chain verify unavailable: ${esc(e.message)}`);
   }
   await sleep(600);
 
