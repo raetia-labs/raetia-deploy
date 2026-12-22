@@ -24,7 +24,15 @@ services:
     # OpenBao is the MPL-2.0 community fork of HashiCorp Vault.
     # Production mode: raft storage, must be manually initialised + unsealed.
     # See ../scripts/openbao-init.sh (first-time) and ../scripts/openbao-unseal.sh (after restart).
-    image: openbao/openbao:latest
+    #
+    # Pin by digest in .env (OPENBAO_IMAGE) so `docker compose up -d` can't
+    # silently recreate the openbao container by pulling a new :latest.
+    # Every openbao restart costs an unseal; letting Dependabot bump the
+    # tag is a worse trade than reviewing a pinned digest bump by hand.
+    # Falls back to :latest only on first-time installs before .env is
+    # set — see .env.example for the one-liner that reads the digest off
+    # the running container.
+    image: ${OPENBAO_IMAGE:-openbao/openbao:latest}
     restart: unless-stopped
     environment:
       BAO_ADDR: http://127.0.0.1:8200
