@@ -45,6 +45,38 @@
   }
   .sandbox-chip #sandbox-user { font-family: var(--mono); font-weight: 600; }
   .reset-btn { padding: 6px 12px; font-size: 13px; }
+  /* NGSI-LD toggle (Track N·N2b) — a chip-style switch next to the
+     sandbox chip. When ON, sign+verify call /v1/sign with format=ngsi-ld
+     and send/verify the SDM-shaped entity (payload_json), not the raw
+     document bytes. The dot goes green when active. */
+  .ngsi-toggle { display: inline-flex; align-items: center; cursor: pointer; user-select: none; }
+  .ngsi-toggle input { position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0; }
+  .ngsi-toggle .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 11px; font-size: 12px; font-weight: 500;
+    background: var(--surface-2); color: var(--ink-2);
+    border: 1px solid var(--line); border-radius: 999px;
+    letter-spacing: 0.02em; transition: background 100ms, color 100ms, border-color 100ms;
+  }
+  .ngsi-toggle .pill-dot {
+    width: 7px; height: 7px; border-radius: 999px; background: var(--ink-3);
+    transition: background 100ms, box-shadow 100ms;
+  }
+  .ngsi-toggle:hover .pill { border-color: #cfccc2; }
+  .ngsi-toggle input:checked ~ .pill { background: #163a2a; color: #d5f3df; border-color: #214e38; }
+  .ngsi-toggle input:checked ~ .pill .pill-dot { background: #60d394; box-shadow: 0 0 0 3px rgba(96,211,148,0.18); }
+  .ngsi-toggle input:focus-visible ~ .pill { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Scenario-level banner shown above the document when NGSI-LD mode is active */
+  .ngsi-banner {
+    margin: 10px 0 0; padding: 8px 12px; font-size: 12px;
+    background: #ecf5ef; color: #1c4a33; border: 1px solid #c6e3cf; border-radius: 8px;
+    display: flex; gap: 8px; align-items: center;
+  }
+  .ngsi-banner code { background: rgba(0,0,0,0.05); padding: 1px 6px; border-radius: 4px; font-family: var(--mono); font-size: 11px; }
+  /* signed_entity preview panel inside the signature block */
+  .ngsi-signed-entity { margin-top: 10px; }
+  .ngsi-signed-entity .label { font-size: 11px; color: var(--ink-3); letter-spacing: 0.06em; text-transform: uppercase; }
+  .ngsi-signed-entity pre { margin: 4px 0 0; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; font-family: var(--mono); font-size: 11.5px; overflow-x: auto; max-height: 260px; }
   .api-toggle {
     padding: 6px 12px; font-size: 13px; font-family: var(--mono);
     display: inline-flex; align-items: center; gap: 6px;
@@ -395,6 +427,14 @@
     <span class="sandbox-chip" id="sandbox-chip" hidden>
       your sandbox · <span id="sandbox-user">—</span>
     </span>
+    <!-- Track N·N2b. Toggle sign/verify from raw payload_b64 to the SDM
+         NGSI-LD path on /v1/sign. Hidden until the sandbox is up so a
+         user can't flip it before there's a key to sign with. -->
+    <label class="ngsi-toggle" id="ngsi-toggle-wrap" hidden
+           title="Sign the document as a FIWARE Smart-Data-Models NGSI-LD entity (Invoice, Shipment, BatchRelease, ReinsuranceSettlement). A broker-ready signed_entity is returned alongside the raw signature.">
+      <input type="checkbox" id="ngsi-toggle">
+      <span class="pill"><span class="pill-dot"></span>NGSI-LD · FIWARE</span>
+    </label>
     <button class="ghost reset-btn" id="reset-sandbox-btn" hidden title="Clear every sign event in your sandbox for every scenario">
       ↺ Reset my sandbox
     </button>
@@ -532,6 +572,28 @@ const SCENARIOS = {
       amount: { value: 1250000, currency: "CHF" },
       due_date: "2026-12-31",
       issued_at: "2026-12-15T15:00:00Z"
+    },
+    // Smart Data Models projection (Track N·N2b). Called only when the
+    // NGSI-LD toggle is on. Keeps sc.document as the human-shaped source
+    // of truth; the entity below is derived at sign+verify time, so a
+    // tamper on sc._workingDoc still shows up in the SDM-shaped bytes.
+    // See docs/ngsi-ld.md §7–§8 for the SDM discipline (customer/provider
+    // as Relationships to dataModel.Organization, schema.org term reuse).
+    ngsiLd: {
+      type: "Invoice",
+      contexts: ["https://api.raetia.swiss/ngsi-ld/context/invoice/v1"],
+      build: (d) => ({
+        id:    "urn:ngsi-ld:Invoice:" + d.invoice_ref,
+        type:  "Invoice",
+        accountId:            { type: "Property",     value: d.invoice_ref },
+        totalPaymentDue:      { type: "Property",     value: d.amount.value },
+        priceCurrency:        { type: "Property",     value: d.amount.currency },
+        paymentDueDate:       { type: "Property",     value: d.due_date },
+        customer:             { type: "Relationship", object: "urn:ngsi-ld:Organization:" + d.payee.lei },
+        provider:             { type: "Relationship", object: "urn:ngsi-ld:Organization:" + d.payer.lei },
+        paymentAuthorisation: { type: "Property",     value: true },
+        authorisedAt:         { type: "Property",     value: d.issued_at }
+      })
     }
   },
   batch: {
@@ -570,6 +632,25 @@ const SCENARIOS = {
       customer:     { legal_name: "Novartis AG",    lei: "5493007HIVTX6SY6XD66" },
       assay_results: { purity_pct: 99.8, water_content_pct: 0.2, specification_met: true },
       release_date: "2026-12-15"
+    },
+    ngsiLd: {
+      type: "BatchRelease",
+      contexts: ["https://api.raetia.swiss/ngsi-ld/context/batch-release/v1"],
+      build: (d) => ({
+        id:    "urn:ngsi-ld:BatchRelease:" + d.batch_id,
+        type:  "BatchRelease",
+        batchId:      { type: "Property", value: d.batch_id },
+        product:      { type: "Property", value: { productName: d.product.name, cas: d.product.cas } },
+        site:         { type: "Property", value: d.manufacturer.site },
+        manufacturer: { type: "Relationship", object: "urn:ngsi-ld:Organization:" + d.manufacturer.lei },
+        customer:     { type: "Relationship", object: "urn:ngsi-ld:Organization:" + d.customer.lei },
+        assayResults: { type: "Property", value: {
+          purityPct:         d.assay_results.purity_pct,
+          waterContentPct:   d.assay_results.water_content_pct,
+          specificationMet:  d.assay_results.specification_met
+        }},
+        releaseDate:  { type: "Property", value: d.release_date }
+      })
     }
   },
   insurance: {
@@ -607,6 +688,23 @@ const SCENARIOS = {
       reinsurer: { legal_name: "Swiss Re Ltd",              lei: "529900PS9YW3YY29F326" },
       payout: { amount: 4800000, currency: "CHF", iban: "CH93 0076 2011 6238 5295 7", value_date: "2026-12-22" },
       issued_at: "2026-12-15T15:00:00Z"
+    },
+    ngsiLd: {
+      type: "ReinsuranceSettlement",
+      contexts: ["https://api.raetia.swiss/ngsi-ld/context/reinsurance-settlement/v1"],
+      build: (d) => ({
+        id:    "urn:ngsi-ld:ReinsuranceSettlement:" + d.claim_ref,
+        type:  "ReinsuranceSettlement",
+        treatyReference: { type: "Property", value: d.treaty_ref },
+        claimReference:  { type: "Property", value: d.claim_ref },
+        cedent:          { type: "Relationship", object: "urn:ngsi-ld:Organization:" + d.cedent.lei },
+        reinsurer:       { type: "Relationship", object: "urn:ngsi-ld:Organization:" + d.reinsurer.lei },
+        payoutAmount:    { type: "Property", value: d.payout.amount },
+        payoutCurrency:  { type: "Property", value: d.payout.currency },
+        iban:            { type: "Property", value: d.payout.iban },
+        valueDate:       { type: "Property", value: d.payout.value_date },
+        issuedAt:        { type: "Property", value: d.issued_at }
+      })
     }
   },
   custody: {
@@ -646,6 +744,28 @@ const SCENARIOS = {
         { from: "Clariant Muttenz", to: "DB Cargo Rail", at: "2026-12-10T08:30:00Z" },
         { from: "DB Cargo Rail",    to: "Nestlé Konolfingen", at: "2026-12-12T14:15:00Z" }
       ]
+    },
+    ngsiLd: {
+      type: "Shipment",
+      contexts: ["https://api.raetia.swiss/ngsi-ld/context/shipment/v1"],
+      build: (d) => ({
+        id:    "urn:ngsi-ld:Shipment:" + d.shipment_ref,
+        type:  "Shipment",
+        trackingNumber:   { type: "Property", value: d.shipment_ref },
+        origin:           { type: "Relationship", object: "urn:ngsi-ld:Organization:" + d.origin.lei },
+        destination:      { type: "Relationship", object: "urn:ngsi-ld:Organization:" + d.destination.lei },
+        goodsDescription: { type: "Property", value: d.goods.description },
+        quantityKg:       { type: "Property", value: d.goods.quantity_kg },
+        batchId:          { type: "Property", value: d.goods.batch_id },
+        // chainOfCustody hops: each hop is a nested object with from/to/at.
+        // Until SDM reviewers push back, the demo uses string labels; a
+        // production deploy would resolve these to Organization URNs.
+        chainOfCustody:   { type: "Property", value: d.hops.map(h => ({
+          hopFrom: h.from,
+          hopTo:   h.to,
+          hopAt:   h.at
+        })) }
+      })
     }
   }
 };
@@ -732,6 +852,72 @@ async function api(method, path, body) {
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 // ---------------------------------------------------------------------------
+// NGSI-LD mode (Track N·N2b)
+//
+// Global toggle between the legacy payload_b64 path and the SDM-shaped
+// NGSI-LD path. Persisted in localStorage so a reload keeps the mode.
+// Every scenario's sign/verify flow calls ngsiLdActive() and, when true,
+// builds the SDM entity via sc.ngsiLd.build(sc._workingDoc) and sends
+// it through payload_json instead of payload_b64. See docs/ngsi-ld.md
+// §7 for the SDM discipline every ngsiLd.build() follows.
+// ---------------------------------------------------------------------------
+const NGSI_LD_STORAGE_KEY = "raetia-demo-ngsi-ld-mode";
+function ngsiLdActive() {
+  try { return localStorage.getItem(NGSI_LD_STORAGE_KEY) === "1"; } catch { return false; }
+}
+function setNgsiLdActive(on) {
+  try { localStorage.setItem(NGSI_LD_STORAGE_KEY, on ? "1" : "0"); } catch {}
+  document.querySelectorAll(".ngsi-banner").forEach(el => el.hidden = !on);
+  const chip = document.getElementById("ngsi-toggle");
+  if (chip) chip.checked = !!on;
+}
+
+// Build the POST /v1/sign body for the current mode. Returns
+// { mode: "ngsi-ld"|"raw", body } so verify can later reproduce the same
+// bytes the server signed.
+function buildSignBody(sc) {
+  if (ngsiLdActive() && sc.ngsiLd) {
+    return {
+      mode: "ngsi-ld",
+      body: {
+        key_id: sc.key.key_id,
+        format: "ngsi-ld",
+        payload_json: sc.ngsiLd.build(sc._workingDoc),
+        contexts: sc.ngsiLd.contexts,
+        actor: sc.actor,
+        policy: sc.policy
+      }
+    };
+  }
+  return {
+    mode: "raw",
+    body: {
+      key_id: sc.key.key_id,
+      payload_b64: b64Encode(JSON.stringify(sc._workingDoc)),
+      actor: sc.actor,
+      policy: sc.policy
+    }
+  };
+}
+// Build the POST /v1/verify-signature body matching the mode the last
+// sign used. Rebuilds the entity from the (possibly tampered) working
+// doc so tamper-detection still fires on the NGSI-LD path.
+function buildVerifyBody(sc, mode, signature_b64) {
+  if (mode === "ngsi-ld" && sc.ngsiLd) {
+    return {
+      key_id: sc.key.key_id,
+      payload_json: sc.ngsiLd.build(sc._workingDoc),
+      signature_b64
+    };
+  }
+  return {
+    key_id: sc.key.key_id,
+    payload_b64: b64Encode(JSON.stringify(sc._workingDoc)),
+    signature_b64
+  };
+}
+
+// ---------------------------------------------------------------------------
 // API-call inspector.
 //
 // We wrap the real api() function so every call pushes a log entry into a
@@ -790,8 +976,18 @@ function insHighlights(entry) {
 
   if (entry.path.startsWith("/v1/sign") && entry.method === "POST") {
     push("key id",            req.key_id);
-    push("payload (b64, in)", shortHex(req.payload_b64 || "", 32));
+    if (req.format === "ngsi-ld") {
+      // Track N·N2b — show what we sent instead of the b64 shortHex
+      push("mode",             "NGSI-LD (JCS-canonicalised)", false);
+      push("entity type",      req.payload_json?.type || "");
+      push("entity id",        req.payload_json?.id || "");
+    } else {
+      push("payload (b64, in)", shortHex(req.payload_b64 || "", 32));
+    }
     push("signature (out)",   shortHex(resp.signature_b64 || "", 40));
+    if (resp.signed_entity) {
+      push("signed_entity",    "returned (" + (Array.isArray(resp.signed_entity["@context"]) ? resp.signed_entity["@context"].length : 1) + " contexts)", false);
+    }
     if (resp.event) {
       push("event seq",       resp.event.seq, true);
       push("prev hash",       resp.event.prev_hash_hex ? "#" + shortHex(resp.event.prev_hash_hex, 20) : "");
@@ -1043,6 +1239,17 @@ function renderScenario(sc) {
 
     <div id="doc-${sc.tab}">${renderDocHuman(sc)}</div>
 
+    <!-- Track N·N2b banner. Hidden by default; setNgsiLdActive() toggles
+         it to match the global NGSI-LD switch. Tells the operator which
+         SDM entity this scenario projects into when they press Sign. -->
+    <div class="ngsi-banner" hidden>
+      <span>FIWARE NGSI-LD mode</span>
+      <span>·</span>
+      <span>signs as a <code>${esc(sc.ngsiLd.type)}</code> entity</span>
+      <span>·</span>
+      <span>context <code>${esc(sc.ngsiLd.contexts[0])}</code></span>
+    </div>
+
     <div class="actions">
       <span class="btn-row-label">Try it:</span>
       <button class="primary" data-act="sign"    data-sc="${sc.tab}">① ${esc(sc.signButton)}</button>
@@ -1285,11 +1492,11 @@ async function openReceiverModal(sc) {
   }
   await sleep(600);
 
-  // Verify the current document (possibly tampered) against the stored signature
-  const payload_b64 = b64Encode(JSON.stringify(sc._workingDoc));
-  const verifyResp = await api("POST", "/v1/verify-signature", {
-    key_id: sc.key.key_id, payload_b64, signature_b64: state.signature_b64
-  });
+  // Verify the current document (possibly tampered) against the stored
+  // signature. Match the shape the sign used so the NGSI-LD counterparty
+  // flow also round-trips through payload_json.
+  const verifyResp = await api("POST", "/v1/verify-signature",
+    buildVerifyBody(sc, state.mode || "raw", state.signature_b64));
 
   if (verifyResp.valid) {
     markStep("rs3", "ok", "Signature verified using sender's Ed25519 public key.");
@@ -1348,24 +1555,34 @@ async function onAction(e) {
       sc._tampered = false;
       sc._workingDoc = JSON.parse(JSON.stringify(sc.document));
       rerenderDocAndJson(sc);
-      const payload_b64 = b64Encode(JSON.stringify(sc._workingDoc));
-      const resp = await api("POST", "/v1/sign", { key_id: sc.key.key_id, payload_b64, actor: sc.actor, policy: sc.policy });
-      lastSigned[sc.tab] = { payload_b64, signature_b64: resp.signature_b64 };
+      // Track N·N2b: pick payload shape by the global NGSI-LD toggle.
+      const sig = buildSignBody(sc);
+      const resp = await api("POST", "/v1/sign", sig.body);
+      lastSigned[sc.tab] = { mode: sig.mode, signature_b64: resp.signature_b64, signed_entity: resp.signed_entity || null };
       document.getElementById("verify-" + sc.tab).disabled = false;
       document.getElementById("deliver-" + sc.tab).disabled = false;
+      const modeLabel = sig.mode === "ngsi-ld"
+        ? `Signed as an NGSI-LD <code>${esc(sc.ngsiLd.type)}</code> entity (FIWARE Smart Data Models).`
+        : `The signature below is cryptographically bound to the document above.`;
       verdict.innerHTML = `
         <div class="verdict-big neutral">
           <div class="check">✎</div>
           <div>
             <p class="headline" style="color: var(--ink);">Signed by ${esc(sc.flow.left.name)}.</p>
-            <p class="consequence">The signature below is cryptographically bound to the document above. Now press <strong>${esc(sc.verifyButton)}</strong>, or try tampering first to see what happens.</p>
+            <p class="consequence">${modeLabel} Now press <strong>${esc(sc.verifyButton)}</strong>, or try tampering first to see what happens.</p>
           </div>
         </div>`;
+      const entityPanel = (sig.mode === "ngsi-ld" && resp.signed_entity) ? `
+        <div class="ngsi-signed-entity">
+          <div class="label">signed_entity (NGSI-LD, broker-ready)</div>
+          <pre>${esc(JSON.stringify(resp.signed_entity, null, 2))}</pre>
+        </div>` : "";
       document.getElementById("sig-" + sc.tab).innerHTML = `
         <div style="font-size:11px; color:var(--ink-3); letter-spacing:0.06em; text-transform:uppercase;">Signature (Ed25519, base64)</div>
         <div style="font-family: var(--mono); font-size: 12px; overflow-wrap:anywhere; margin-top:4px;">${esc(resp.signature_b64)}</div>
         <div style="margin-top:8px; font-size:11px; color:var(--ink-3); letter-spacing:0.06em; text-transform:uppercase;">Appended chain event</div>
-        <div style="font-family:var(--mono); font-size:12px; margin-top:4px;">seq ${esc(resp.event.seq)} · hash ${esc(shortHex(resp.event.hash_hex, 16))}</div>`;
+        <div style="font-family:var(--mono); font-size:12px; margin-top:4px;">seq ${esc(resp.event.seq)} · hash ${esc(shortHex(resp.event.hash_hex, 16))}</div>
+        ${entityPanel}`;
       refreshChain(sc);
     }
 
@@ -1388,10 +1605,12 @@ async function onAction(e) {
     }
 
     if (act === "verify") {
-      const payload_b64 = b64Encode(JSON.stringify(sc._workingDoc));
       const state = lastSigned[sc.tab];
       if (!state) throw new Error("Sign the document first.");
-      const resp = await api("POST", "/v1/verify-signature", { key_id: sc.key.key_id, payload_b64, signature_b64: state.signature_b64 });
+      // Rebuild the payload in whichever shape the sign used. For the
+      // NGSI-LD path the entity is re-derived from the (possibly
+      // tampered) working doc, so tamper-detection still fires.
+      const resp = await api("POST", "/v1/verify-signature", buildVerifyBody(sc, state.mode, state.signature_b64));
       if (resp.valid) {
         verdict.innerHTML = `
           <div class="verdict-big ok">
@@ -1638,8 +1857,19 @@ document.getElementById("reset-sandbox-btn").addEventListener("click", async () 
       document.getElementById("sandbox-user").textContent = window.__demoUser;
       document.getElementById("sandbox-chip").hidden = false;
       document.getElementById("reset-sandbox-btn").hidden = false;
+      // Track N·N2b — the NGSI-LD toggle is only meaningful once a
+      // sandbox is up (otherwise there's no key to sign with).
+      const ngsiWrap = document.getElementById("ngsi-toggle-wrap");
+      ngsiWrap.hidden = false;
     }
     Object.values(SCENARIOS).forEach(renderScenario);
+    // Reflect the persisted NGSI-LD mode AFTER scenarios have rendered,
+    // so setNgsiLdActive can find their per-scenario banners and show
+    // the right chip state on the first paint.
+    setNgsiLdActive(ngsiLdActive());
+    document.getElementById("ngsi-toggle").addEventListener("change", (e) => {
+      setNgsiLdActive(e.currentTarget.checked);
+    });
   } catch (err) {
     meta.textContent = "ERROR: " + err.message;
   }
