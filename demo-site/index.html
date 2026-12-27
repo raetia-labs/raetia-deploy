@@ -50,6 +50,12 @@
      and send/verify the SDM-shaped entity (payload_json), not the raw
      document bytes. The dot goes green when active. */
   .ngsi-toggle { display: inline-flex; align-items: center; cursor: pointer; user-select: none; }
+  /* The HTML [hidden] attribute is normally equivalent to display:none, but
+     any explicit `display:` (inline-flex, flex, …) in CSS wins. Without this
+     override both the top-bar toggle wrap and the per-scenario banners
+     would be rendered before the toggle is flipped on. Caught by Playwright
+     N·N2d: .ngsi-banner showing while hidden="" was set. */
+  .ngsi-toggle[hidden] { display: none; }
   .ngsi-toggle input { position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0; }
   .ngsi-toggle .pill {
     display: inline-flex; align-items: center; gap: 6px;
@@ -72,6 +78,7 @@
     background: #ecf5ef; color: #1c4a33; border: 1px solid #c6e3cf; border-radius: 8px;
     display: flex; gap: 8px; align-items: center;
   }
+  .ngsi-banner[hidden] { display: none; }
   .ngsi-banner code { background: rgba(0,0,0,0.05); padding: 1px 6px; border-radius: 4px; font-family: var(--mono); font-size: 11px; }
   /* signed_entity preview panel inside the signature block */
   .ngsi-signed-entity { margin-top: 10px; }
