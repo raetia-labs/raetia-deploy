@@ -79,7 +79,7 @@ services:
     # to the moving `testing` tag only on first install before .env is
     # set — same discipline as OPENBAO_IMAGE above.
     #
-    # The broker listens on port 9090 on the raetia network. Caddy
+    # The broker listens on port 1026 on the raetia network. Caddy
     # fronts it at broker.raetia.swiss: GET is public (read-only), any
     # writing method requires X-Raetia-Broker-Key, injected by Caddy
     # from RAETIA_BROKER_WRITE_KEY. See caddy/sites.d/broker.raetia.swiss.caddy.
@@ -89,12 +89,11 @@ services:
     # scale knob Coraine's docs recommend.
     image: ${BROKER_IMAGE:-quay.io/seamware/coraine:testing}
     restart: unless-stopped
-    command:
-      - "--port"
-      - "9090"
-      # Log to stdout — docker compose logs broker shows it
-      - "--log"
-      - "-"
+    # The image's own entrypoint (coraine-start) handles sensible
+    # defaults: NGSI-LD on port 1026, corDB on /var/lib/coraine/db,
+    # log to stdout. Do not override command unless we need a specific
+    # flag; Coraine's flag surface is large and typo-prone (a bad
+    # flag dumps the full --help and exits, crash-looping).
     volumes:
       - broker_data:/var/lib/coraine/db
     networks: [raetia]
