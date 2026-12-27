@@ -38,9 +38,9 @@ demo.raetia.swiss {
     # login. Add more viewers by adding a new BCRYPT_* env var plus
     # a line below.
     basic_auth {
-        chandra      {$BCRYPT_CHANDRA}
-        demo-viewer  {$BCRYPT_DEMO_VIEWER}
-        ci-smoke     {$BCRYPT_CI_SMOKE}
+        chandra      {env.BCRYPT_CHANDRA}
+        demo-viewer  {env.BCRYPT_DEMO_VIEWER}
+        ci-smoke     {env.BCRYPT_CI_SMOKE}
     }
 
     # /demo-api/* → api.raetia.swiss, with the write key AND the
