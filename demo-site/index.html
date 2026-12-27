@@ -442,6 +442,17 @@
       <input type="checkbox" id="ngsi-toggle">
       <span class="pill"><span class="pill-dot"></span>NGSI-LD · FIWARE</span>
     </label>
+    <!-- Track N·N3. Only meaningful when NGSI-LD mode is on. When
+         this is ticked, the signed_entity is POSTed straight to
+         broker.raetia.swiss via /demo-api/broker/ngsi-ld/v1/entities
+         using pure NGSI-LD — no Raetia-specific wrapper. Ticks hidden
+         off by default; the main toggle above enables it on each page
+         load via setNgsiLdActive(). -->
+    <label class="ngsi-toggle" id="broker-toggle-wrap" hidden
+           title="Also publish the signed NGSI-LD entity to broker.raetia.swiss (Coraine). GET /ngsi-ld/v1/entities/<id> on that host returns the entity byte-for-byte, raetiaSignature intact — a FIWARE partner or an SDM reviewer can fetch and re-verify without an account.">
+      <input type="checkbox" id="broker-toggle">
+      <span class="pill"><span class="pill-dot"></span>Publish to broker</span>
+    </label>
     <button class="ghost reset-btn" id="reset-sandbox-btn" hidden title="Clear every sign event in your sandbox for every scenario">
       ↺ Reset my sandbox
     </button>
@@ -869,14 +880,63 @@ function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 // §7 for the SDM discipline every ngsiLd.build() follows.
 // ---------------------------------------------------------------------------
 const NGSI_LD_STORAGE_KEY = "raetia-demo-ngsi-ld-mode";
+const BROKER_STORAGE_KEY  = "raetia-demo-broker-publish";
 function ngsiLdActive() {
   try { return localStorage.getItem(NGSI_LD_STORAGE_KEY) === "1"; } catch { return false; }
+}
+function brokerPublishActive() {
+  // Only meaningful when NGSI-LD mode is also on.
+  if (!ngsiLdActive()) return false;
+  try { return localStorage.getItem(BROKER_STORAGE_KEY) === "1"; } catch { return false; }
 }
 function setNgsiLdActive(on) {
   try { localStorage.setItem(NGSI_LD_STORAGE_KEY, on ? "1" : "0"); } catch {}
   document.querySelectorAll(".ngsi-banner").forEach(el => el.hidden = !on);
   const chip = document.getElementById("ngsi-toggle");
   if (chip) chip.checked = !!on;
+  // Broker-publish chip is only visible when NGSI-LD mode is active —
+  // publishing a raw payload_b64 to an NGSI-LD broker makes no sense.
+  const brokerWrap = document.getElementById("broker-toggle-wrap");
+  if (brokerWrap) brokerWrap.hidden = !on;
+}
+function setBrokerPublishActive(on) {
+  try { localStorage.setItem(BROKER_STORAGE_KEY, on ? "1" : "0"); } catch {}
+  const chip = document.getElementById("broker-toggle");
+  if (chip) chip.checked = !!on;
+}
+
+// Publish a signed_entity to broker.raetia.swiss using plain NGSI-LD.
+// No Raetia-specific wrapper; the body is the signed_entity verbatim.
+// Returns the entity id + broker URL on success, or an {error} object.
+// We POST first and PATCH on 409 (entity already exists) — standard
+// NGSI-LD create-or-update pattern (clause 5.6.1 / 5.6.2 of ETSI
+// GS CIM 009).
+async function publishToBroker(entity) {
+  const entityId = entity.id;
+  const base = "/demo-api/broker/ngsi-ld/v1/entities";
+  let r = await fetch(base, {
+    method:  "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/ld+json" },
+    body:    JSON.stringify(entity)
+  });
+  if (r.status === 409) {
+    // Entity already exists — PATCH its attributes.
+    const attrs = { ...entity }; delete attrs.id; delete attrs.type;
+    r = await fetch(`${base}/${encodeURIComponent(entityId)}/attrs`, {
+      method:  "PATCH",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/ld+json" },
+      body:    JSON.stringify(attrs)
+    });
+  }
+  if (!r.ok) {
+    return { error: `broker ${r.status}`, body: await r.text() };
+  }
+  return {
+    entity_id:   entityId,
+    public_url:  `https://broker.raetia.swiss/ngsi-ld/v1/entities/${encodeURIComponent(entityId)}`
+  };
 }
 
 // Build the POST /v1/sign body for the current mode. Returns
@@ -1579,11 +1639,35 @@ async function onAction(e) {
             <p class="consequence">${modeLabel} Now press <strong>${esc(sc.verifyButton)}</strong>, or try tampering first to see what happens.</p>
           </div>
         </div>`;
+      // Track N·N3. If the operator ticked "Publish to broker" AND
+      // we're in NGSI-LD mode, POST the signed_entity to Coraine via
+      // the /demo-api/broker/* reverse-proxy. Caddy injects the broker
+      // write key server-side so the browser speaks pure NGSI-LD and
+      // never sees the secret. The publish result lands in a small
+      // row under the signature preview.
+      let brokerRow = "";
+      if (sig.mode === "ngsi-ld" && resp.signed_entity && brokerPublishActive()) {
+        const pub = await publishToBroker(resp.signed_entity);
+        if (pub.error) {
+          brokerRow = `
+            <div class="ngsi-signed-entity">
+              <div class="label">broker publish — FAILED</div>
+              <pre>${esc(pub.error)}\n${esc((pub.body || "").slice(0, 400))}</pre>
+            </div>`;
+        } else {
+          brokerRow = `
+            <div class="ngsi-signed-entity">
+              <div class="label">Published to broker.raetia.swiss</div>
+              <pre>GET ${esc(pub.public_url)}</pre>
+            </div>`;
+        }
+      }
       const entityPanel = (sig.mode === "ngsi-ld" && resp.signed_entity) ? `
         <div class="ngsi-signed-entity">
           <div class="label">signed_entity (NGSI-LD, broker-ready)</div>
           <pre>${esc(JSON.stringify(resp.signed_entity, null, 2))}</pre>
-        </div>` : "";
+        </div>
+        ${brokerRow}` : "";
       document.getElementById("sig-" + sc.tab).innerHTML = `
         <div style="font-size:11px; color:var(--ink-3); letter-spacing:0.06em; text-transform:uppercase;">Signature (Ed25519, base64)</div>
         <div style="font-family: var(--mono); font-size: 12px; overflow-wrap:anywhere; margin-top:4px;">${esc(resp.signature_b64)}</div>
@@ -1876,6 +1960,12 @@ document.getElementById("reset-sandbox-btn").addEventListener("click", async () 
     setNgsiLdActive(ngsiLdActive());
     document.getElementById("ngsi-toggle").addEventListener("change", (e) => {
       setNgsiLdActive(e.currentTarget.checked);
+    });
+    // Track N·N3 — broker publish chip. Reflects localStorage, and
+    // setNgsiLdActive above already decided whether its wrap is shown.
+    setBrokerPublishActive(brokerPublishActive());
+    document.getElementById("broker-toggle").addEventListener("change", (e) => {
+      setBrokerPublishActive(e.currentTarget.checked);
     });
   } catch (err) {
     meta.textContent = "ERROR: " + err.message;

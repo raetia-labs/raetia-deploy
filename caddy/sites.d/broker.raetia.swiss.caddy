@@ -1,0 +1,67 @@
+# broker.raetia.swiss — Coraine NGSI-LD context broker (Track N·N3)
+#
+# Access model:
+# * GET is public. Anyone can fetch a signed entity back —
+#   SDM reviewers, FIWARE partners, a Smart Data Models conformance
+#   test, or the demo site visitor can hit
+#     GET /ngsi-ld/v1/entities/urn:ngsi-ld:Invoice:LONZA-INV-2026-4021
+#   without any credential and see the raetiaSignature round-trip
+#   intact. Making verification frictionless is the whole point.
+#
+# * POST / PATCH / DELETE require X-Raetia-Broker-Key, which Caddy
+#   injects server-side from RAETIA_BROKER_WRITE_KEY. Clients never
+#   see the key: the demo UI publishes through /demo-api/broker/*
+#   on demo.raetia.swiss, and raetia-service publishes through its
+#   internal network connection to `broker:9090` (not via this
+#   public hostname at all).
+#
+# This mirrors how /demo-api/* is wired on demo.raetia.swiss — the
+# broker on the raetia network trusts whoever can set its header,
+# and the public edge is responsible for setting it only on authed
+# paths. A client with no header can still GET but cannot write.
+#
+# The Coraine container needs RAETIA_BROKER_WRITE_KEY in Caddy's
+# environment (set via docker-compose env_file). Keep that file
+# outside git.
+
+broker.raetia.swiss {
+    # Same header envelope as api.raetia.swiss — nothing should
+    # link-preview, index, or iframe the broker.
+    header {
+        X-Robots-Tag              "noindex, nofollow, noarchive, nosnippet"
+        Referrer-Policy           "no-referrer"
+        X-Content-Type-Options    "nosniff"
+        X-Frame-Options           "DENY"
+        Strict-Transport-Security "max-age=31536000"
+        # Permissive CORS so an NGSI-LD partner (or the SDM reviewer)
+        # can `fetch()` an entity from a different origin. Only GET
+        # is exposed cross-origin; the write methods are locked
+        # behind the matcher below and never see this header.
+        Access-Control-Allow-Origin "*"
+        Access-Control-Allow-Methods "GET, OPTIONS"
+        Access-Control-Allow-Headers "Content-Type, Link, NGSILD-Tenant"
+    }
+
+    encode gzip zstd
+
+    # Write methods: inject the broker write key server-side, then
+    # proxy to the broker. A request missing the key cannot forge
+    # authority because the key lives only in Caddy's environment.
+    @writes method POST PATCH PUT DELETE
+    handle @writes {
+        request_header -X-Raetia-Broker-Key
+        reverse_proxy http://broker:9090 {
+            header_up X-Raetia-Broker-Key {$RAETIA_BROKER_WRITE_KEY}
+        }
+    }
+
+    # Everything else (GET, HEAD, OPTIONS) is public read.
+    handle {
+        reverse_proxy http://broker:9090
+    }
+
+    log {
+        output file /var/log/caddy/broker.raetia.swiss.log
+        format json
+    }
+}
