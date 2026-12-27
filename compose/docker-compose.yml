@@ -69,6 +69,19 @@ services:
       RUST_LOG: ${RUST_LOG}
     networks: [raetia]
 
+  broker-db:
+    # MongoDB — Coraine's :testing image is built with the mongoc
+    # storage plugin as its default. Coraine doesn't have a Postgres
+    # plugin (only mongoc + corDB ship), so our existing postgres
+    # service can't be reused for the broker. Mongo is the paved
+    # path — SEAMWARE tunes against it and the ETSI conformance runs
+    # target it.
+    image: mongo:8
+    restart: unless-stopped
+    volumes:
+      - broker_db_data:/data/db
+    networks: [raetia]
+
   broker:
     # Coraine — lightweight NGSI-LD Context Broker (SEAMWARE, Apache 2.0).
     # ETSI GS CIM 009 v1.9.1 conformant; ~17 MiB RAM, 7ms cold start.
@@ -84,11 +97,15 @@ services:
     # writing method requires X-Raetia-Broker-Key, injected by Caddy
     # from RAETIA_BROKER_WRITE_KEY. See caddy/sites.d/broker.raetia.swiss.caddy.
     #
-    # corDB (built-in) on disk in /var/lib/coraine/db — no external
-    # datastore for Phase A. Phase B swaps in mongoc for the horizontal
-    # scale knob Coraine's docs recommend.
+    # Storage: --database mongoc + --dbHost broker-db points at the
+    # mongo sidecar above instead of the image's localhost default.
+    # --troe none disables temporal history (we don't need it for the
+    # signed-entity use case; a future revision can turn it back on).
     image: ${BROKER_IMAGE:-quay.io/seamware/coraine:testing}
     restart: unless-stopped
+    command: ["--database", "mongoc", "--dbHost", "broker-db", "--troe", "none", "--apiPlugins", "admin"]
+    depends_on:
+      - broker-db
     # The image's own entrypoint (coraine-start) handles sensible
     # defaults: NGSI-LD on port 1026, corDB on /var/lib/coraine/db,
     # log to stdout. Do not override command unless we need a specific
@@ -133,3 +150,4 @@ networks:
 volumes:
   openbao_data:
   broker_data:
+  broker_db_data:
