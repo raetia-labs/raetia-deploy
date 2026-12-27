@@ -29,13 +29,18 @@ demo.raetia.swiss {
     }
 
     # Every path requires basic auth before anything else fires.
-    # Each `user hash` line is one account. Add more viewers by appending.
-    # Generate hashes with:
-    #   docker run --rm caddy caddy hash-password --plaintext 'YOUR-PASSWORD'
-    # The username is used as the sandbox owner — each basic-auth principal
-    # gets their own isolated sandbox tenants on first login.
+    # Each account's bcrypt hash lives in .env on the VPS (never in
+    # git) so `git pull` doesn't collide with per-host state and the
+    # deploy workflow can run autonomously. Generate a hash with:
+    #   docker run --rm caddy:2-alpine caddy hash-password --plaintext 'YOUR-PASSWORD'
+    # The username is used as the sandbox owner — each basic-auth
+    # principal gets their own isolated sandbox tenants on first
+    # login. Add more viewers by adding a new BCRYPT_* env var plus
+    # a line below.
     basic_auth {
-        chandra $2a$14$REPLACE_WITH_BCRYPT_HASH_FROM_CADDY_HASH_PASSWORD
+        chandra      {env.BCRYPT_CHANDRA}
+        demo-viewer  {env.BCRYPT_DEMO_VIEWER}
+        ci-smoke     {env.BCRYPT_CI_SMOKE}
     }
 
     # /demo-api/* → api.raetia.swiss, with the write key AND the
