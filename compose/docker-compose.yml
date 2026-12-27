@@ -89,12 +89,12 @@ services:
     # scale knob Coraine's docs recommend.
     image: ${BROKER_IMAGE:-quay.io/seamware/coraine:testing}
     restart: unless-stopped
-    command:
-      - "--port"
-      - "9090"
-      # Log to stdout — docker compose logs broker shows it
-      - "--log"
-      - "-"
+    # The image's own entrypoint (coraine-start) handles sensible
+    # defaults: NGSI-LD on port 1026, corDB on /var/lib/coraine/db,
+    # log to stdout. Don't override command unless we need a specific
+    # flag; Coraine's flag surface is large and typo-prone (docker
+    # compose logs broker on a bad flag dumps the full --help and
+    # exits, crash-looping the container).
     volumes:
       - broker_data:/var/lib/coraine/db
     networks: [raetia]

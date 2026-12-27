@@ -57,7 +57,7 @@ demo.raetia.swiss {
     # only if we put the more-specific pattern FIRST. /demo-api/broker/*
     # has to be before /demo-api/* so it actually gets picked.
     handle_path /demo-api/broker/* {
-        reverse_proxy http://broker:9090 {
+        reverse_proxy http://broker:1026 {
             header_up X-Raetia-Broker-Key {$RAETIA_BROKER_WRITE_KEY}
             header_up -Cookie
             header_up -Authorization
