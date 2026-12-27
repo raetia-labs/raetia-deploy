@@ -47,6 +47,23 @@ demo.raetia.swiss {
     # We also DELETE any client-sent X-Demo-User header before trusting
     # Caddy's version — belt and braces so an attacker can't forge it
     # end-to-end (they'd also need to bypass basic_auth).
+    # /demo-api/broker/* → the Coraine NGSI-LD broker (Track N·N3).
+    # Same wrapper-less philosophy as /demo-api: the demo UI calls pure
+    # NGSI-LD on this path (POST /demo-api/broker/ngsi-ld/v1/entities
+    # with a signed_entity body), Caddy strips /demo-api/broker and
+    # injects the broker's write key server-side. The browser never
+    # sees the key and never speaks a Raetia-proprietary dialect.
+    # IMPORTANT: order matters — handle_path matches most-specific-first
+    # only if we put the more-specific pattern FIRST. /demo-api/broker/*
+    # has to be before /demo-api/* so it actually gets picked.
+    handle_path /demo-api/broker/* {
+        reverse_proxy http://broker:9090 {
+            header_up X-Raetia-Broker-Key {$RAETIA_BROKER_WRITE_KEY}
+            header_up -Cookie
+            header_up -Authorization
+        }
+    }
+
     handle_path /demo-api/* {
         request_header -X-Demo-User
         reverse_proxy https://api.raetia.swiss {
