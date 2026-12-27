@@ -12,7 +12,7 @@
 #   injects server-side from RAETIA_BROKER_WRITE_KEY. Clients never
 #   see the key: the demo UI publishes through /demo-api/broker/*
 #   on demo.raetia.swiss, and raetia-service publishes through its
-#   internal network connection to `broker:9090` (not via this
+#   internal network connection to `broker:1026` (not via this
 #   public hostname at all).
 #
 # This mirrors how /demo-api/* is wired on demo.raetia.swiss — the
@@ -71,12 +71,12 @@ broker.raetia.swiss {
         # Strip the credential before forwarding; the broker doesn't
         # need to see it, and we don't want it hitting its logs.
         request_header -X-Raetia-Broker-Key
-        reverse_proxy http://broker:9090
+        reverse_proxy http://broker:1026
     }
 
     # Everything else (GET, HEAD, OPTIONS) is public read — no auth.
     handle {
-        reverse_proxy http://broker:9090
+        reverse_proxy http://broker:1026
     }
 
     log {
