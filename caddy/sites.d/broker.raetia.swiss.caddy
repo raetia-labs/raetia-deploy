@@ -44,18 +44,37 @@ broker.raetia.swiss {
 
     encode gzip zstd
 
-    # Write methods: inject the broker write key server-side, then
-    # proxy to the broker. A request missing the key cannot forge
-    # authority because the key lives only in Caddy's environment.
-    @writes method POST PATCH PUT DELETE
-    handle @writes {
-        request_header -X-Raetia-Broker-Key
-        reverse_proxy http://broker:9090 {
-            header_up X-Raetia-Broker-Key {$RAETIA_BROKER_WRITE_KEY}
-        }
+    # Writes require X-Raetia-Broker-Key to match the shared secret
+    # held in Caddy's env. The header matcher does the exact-value
+    # compare — missing or wrong → 401. The key is never exposed to
+    # the upstream (the broker on the raetia network trusts whoever can
+    # reach it via docker, so forwarding the header is unnecessary and
+    # would leak it to log collectors).
+    #
+    # Phase B swaps this block for Coraine's own authorization plugin
+    # that accepts FIWARE DSC JWTs (same wire shape; just a different
+    # credential type and a different gatekeeper).
+    @authed_write {
+        method POST PATCH PUT DELETE
+        header X-Raetia-Broker-Key {$RAETIA_BROKER_WRITE_KEY}
+    }
+    @unauthed_write {
+        method POST PATCH PUT DELETE
+        not header X-Raetia-Broker-Key {$RAETIA_BROKER_WRITE_KEY}
     }
 
-    # Everything else (GET, HEAD, OPTIONS) is public read.
+    handle @unauthed_write {
+        header Content-Type "application/json"
+        respond `{"type":"https://uri.etsi.org/ngsi-ld/errors/InvalidRequest","title":"invalid broker credential","detail":"X-Raetia-Broker-Key missing or does not match"}` 401
+    }
+    handle @authed_write {
+        # Strip the credential before forwarding; the broker doesn't
+        # need to see it, and we don't want it hitting its logs.
+        request_header -X-Raetia-Broker-Key
+        reverse_proxy http://broker:9090
+    }
+
+    # Everything else (GET, HEAD, OPTIONS) is public read — no auth.
     handle {
         reverse_proxy http://broker:9090
     }
