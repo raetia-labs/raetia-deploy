@@ -131,6 +131,14 @@ services:
       # Injected into every POST/PATCH/DELETE to broker.raetia.swiss.
       # GET methods pass through without auth (public read). Set in .env.
       RAETIA_BROKER_WRITE_KEY: ${RAETIA_BROKER_WRITE_KEY:-}
+      # basic_auth account hashes for demo.raetia.swiss. Generate each
+      # with `docker run --rm caddy:2-alpine caddy hash-password
+      # --plaintext '…'` and store in .env on the VPS. Keeping them in
+      # env (not in the tracked sites.d file) is what lets `git pull`
+      # on the VPS run uninterrupted.
+      BCRYPT_CHANDRA:     ${BCRYPT_CHANDRA:-}
+      BCRYPT_DEMO_VIEWER: ${BCRYPT_DEMO_VIEWER:-}
+      BCRYPT_CI_SMOKE:    ${BCRYPT_CI_SMOKE:-}
     volumes:
       - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ../caddy/sites.d:/etc/caddy/sites.d:ro
