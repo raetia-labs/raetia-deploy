@@ -76,7 +76,7 @@ services:
     # service can't be reused for the broker. Mongo is the paved
     # path — SEAMWARE tunes against it and the ETSI conformance runs
     # target it.
-    image: mongo:8
+    image: mongo:9
     restart: unless-stopped
     volumes:
       - broker_db_data:/data/db
