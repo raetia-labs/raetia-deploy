@@ -40,3 +40,11 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "caddy"
         update-types: ["version-update:semver-major"]
+    updates:
+      - package-ecosystem: "docker"
+      directory: "/compose"
+      schedule:
+        interval: "weekly"
+      ignore:
+        - dependency-name: "mongo"
+        update-types: ["version-update:semver-major"]
