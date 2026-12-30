@@ -2057,6 +2057,18 @@ document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("cl
   document.getElementById("scenario-" + b.dataset.scenario).classList.add("active");
 }));
 
+// Deep-link support: raetia.swiss use-case cards link here with
+// ?scenario=treasury|batch|custody|insurance so the right tab opens.
+// Validates the value against the actual DOM buttons so a malformed
+// query string can't throw or escape — same anti-abuse posture as the
+// X-Demo-User header on the API side.
+(function honourScenarioDeepLink() {
+  const want = new URLSearchParams(location.search).get("scenario");
+  if (!want) return;
+  const btn = document.querySelector('nav.tabs button[data-scenario="' + CSS.escape(want) + '"]');
+  if (btn) btn.click();
+})();
+
 // Inspector wiring.
 document.getElementById("api-toggle").addEventListener("click", () => insToggle());
 document.getElementById("api-close").addEventListener("click", () => insToggle(false));
