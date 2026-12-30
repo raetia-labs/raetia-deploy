@@ -124,21 +124,14 @@ services:
     environment:
       RAETIA_HOST: ${RAETIA_HOST}
       ACME_EMAIL: ${ACME_EMAIL}
-      # Injected server-side into /demo-api/* calls; page JS never sees it.
-      # Set this in .env to the same value as RAETIA_WRITE_KEY (Phase A) or
-      # a scoped demo-only token (Phase B).
-      RAETIA_DEMO_WRITE_KEY: ${RAETIA_DEMO_WRITE_KEY:-}
+      # Injected server-side into /demo-api/* calls as X-Raetia-Key;
+      # page JS never sees it. Same value the service already gets as
+      # RAETIA_WRITE_KEY — there is no separate demo key in this
+      # deployment. One source of truth, rotated together.
+      RAETIA_WRITE_KEY: ${RAETIA_WRITE_KEY}
       # Injected into every POST/PATCH/DELETE to broker.raetia.swiss.
       # GET methods pass through without auth (public read). Set in .env.
-      RAETIA_BROKER_WRITE_KEY: ${RAETIA_BROKER_WRITE_KEY:-}
-      # basic_auth account hashes for demo.raetia.swiss. Generate each
-      # with `docker run --rm caddy:2-alpine caddy hash-password
-      # --plaintext '…'` and store in .env on the VPS. Keeping them in
-      # env (not in the tracked sites.d file) is what lets `git pull`
-      # on the VPS run uninterrupted.
-      BCRYPT_CHANDRA:     ${BCRYPT_CHANDRA:-}
-      BCRYPT_DEMO_VIEWER: ${BCRYPT_DEMO_VIEWER:-}
-      BCRYPT_CI_SMOKE:    ${BCRYPT_CI_SMOKE:-}
+      RAETIA_BROKER_WRITE_KEY: ${RAETIA_BROKER_WRITE_KEY}
     volumes:
       - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ../caddy/sites.d:/etc/caddy/sites.d:ro

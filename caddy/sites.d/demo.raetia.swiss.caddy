@@ -15,9 +15,11 @@
 #   Phase C·P1 (SANDBOX_MAX_KEYS, SANDBOX_MAX_SIGNS_PER_KEY). The
 #   page surfaces those caps to the visitor so a 429 isn't a surprise.
 #
-# The Caddy container still needs RAETIA_DEMO_WRITE_KEY and
+# The Caddy container still needs RAETIA_WRITE_KEY and
 # RAETIA_BROKER_WRITE_KEY in its environment (set via docker-compose
-# env_file). Keep that file outside git.
+# env_file). The service accepts a single write key (RAETIA_WRITE_KEY),
+# so Caddy forwards THAT one under X-Raetia-Key — there is no separate
+# "demo key" in this deployment. Keep .env outside git.
 
 demo.raetia.swiss {
     # Hard noindex for the whole site — we don't want search crawlers,
@@ -71,7 +73,7 @@ demo.raetia.swiss {
     handle_path /demo-api/* {
         reverse_proxy https://api.raetia.swiss {
             header_up Host api.raetia.swiss
-            header_up X-Raetia-Key {$RAETIA_DEMO_WRITE_KEY}
+            header_up X-Raetia-Key {$RAETIA_WRITE_KEY}
             header_up X-Demo-User  {http.request.header.X-Demo-User}
             header_up -Cookie
             header_up -Authorization
