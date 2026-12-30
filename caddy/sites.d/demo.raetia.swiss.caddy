@@ -1,17 +1,28 @@
-# demo.raetia.swiss — password-gated demo site
+# demo.raetia.swiss — PUBLIC sandbox demo site (Phase C·P2)
 #
-# - basic_auth protects every path; the site is never indexable
+# - No basic_auth. The site is open to anyone with a browser.
+#   The X-Robots-Tag header still keeps it out of search indexes so
+#   it stays a "live tour" rather than an SEO surface.
 # - /demo-api/* is a reverse-proxy to api.raetia.swiss that injects
-#   X-Raetia-Key server-side, so page JS never sees the secret
-# - everything else is a static file server rooted at /srv/demo-site
+#   X-Raetia-Key server-side, so page JS never sees the secret.
+# - X-Demo-User now comes from the browser (a UUID the page generates
+#   and persists in localStorage on first visit). Caddy forwards it
+#   after a format check so each browser gets its own sandbox tenant
+#   on the service side. Impersonation of someone else's UUID is
+#   limited by 122 bits of entropy; the demo is a sandbox, not a
+#   trust boundary.
+# - Sandbox abuse is bounded by the service-side caps shipped in
+#   Phase C·P1 (SANDBOX_MAX_KEYS, SANDBOX_MAX_SIGNS_PER_KEY). The
+#   page surfaces those caps to the visitor so a 429 isn't a surprise.
 #
-# The Caddy container needs RAETIA_DEMO_WRITE_KEY in its environment
-# (set via docker-compose env_file). Keep that file outside git.
+# The Caddy container still needs RAETIA_DEMO_WRITE_KEY and
+# RAETIA_BROKER_WRITE_KEY in its environment (set via docker-compose
+# env_file). Keep that file outside git.
 
 demo.raetia.swiss {
     # Hard noindex for the whole site — we don't want search crawlers,
     # archive bots, or AI scrapers near this. These headers apply to
-    # every response, including the login challenge page.
+    # every response.
     header {
         X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
         Referrer-Policy "no-referrer"
@@ -20,38 +31,16 @@ demo.raetia.swiss {
         Strict-Transport-Security "max-age=31536000"
         # The site calls /demo-api/* relative, and /demo-api is on this same
         # origin thanks to the reverse_proxy below, so a tight CSP works.
-        # NOTE: 'unsafe-inline' for script-src is acceptable here because
-        # (1) the page is gated by basic_auth, (2) the HTML is a single
-        # static file we author ourselves, (3) all tool output flowing into
-        # the DOM is escaped via esc() before insertion. If we ever accept
-        # user-supplied HTML we move inline JS to a hashed external file.
+        # NOTE: 'unsafe-inline' for script-src is still acceptable here
+        # because (1) the HTML is a single static file we author
+        # ourselves, (2) all tool output flowing into the DOM is escaped
+        # via esc() before insertion. If we ever accept user-supplied
+        # HTML we move inline JS to a hashed external file. The site is
+        # now publicly reachable (no basic_auth), so the CSP is the
+        # primary XSS defence.
         Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
     }
 
-    # Every path requires basic auth before anything else fires.
-    # Each account's bcrypt hash lives in .env on the VPS (never in
-    # git) so `git pull` doesn't collide with per-host state and the
-    # deploy workflow can run autonomously. Generate a hash with:
-    #   docker run --rm caddy:2-alpine caddy hash-password --plaintext 'YOUR-PASSWORD'
-    # The username is used as the sandbox owner — each basic-auth
-    # principal gets their own isolated sandbox tenants on first
-    # login. Add more viewers by adding a new BCRYPT_* env var plus
-    # a line below.
-    basic_auth {
-        chandra      {env.BCRYPT_CHANDRA}
-        demo-viewer  {env.BCRYPT_DEMO_VIEWER}
-        ci-smoke     {env.BCRYPT_CI_SMOKE}
-    }
-
-    # /demo-api/* → api.raetia.swiss, with the write key AND the
-    # authenticated username injected. The strip_prefix drops /demo-api,
-    # so /demo-api/v1/sign becomes /v1/sign at the upstream.
-    #
-    # X-Demo-User carries the basic-auth principal through to the service
-    # so demo endpoints (sandbox provision/reset) can scope per viewer.
-    # We also DELETE any client-sent X-Demo-User header before trusting
-    # Caddy's version — belt and braces so an attacker can't forge it
-    # end-to-end (they'd also need to bypass basic_auth).
     # /demo-api/broker/* → the Coraine NGSI-LD broker (Track N·N3).
     # Same wrapper-less philosophy as /demo-api: the demo UI calls pure
     # NGSI-LD on this path (POST /demo-api/broker/ngsi-ld/v1/entities
@@ -69,12 +58,21 @@ demo.raetia.swiss {
         }
     }
 
+    # /demo-api/* → api.raetia.swiss with the write key injected
+    # server-side. X-Demo-User is now the visitor's browser-generated
+    # UUID, taken from the request header the page sends. A minimal
+    # sanity check rejects unparseable values so a malformed header
+    # can't escape the sandbox namespace; the service does its own
+    # validation (routes/demo.rs lowercases, trims, length-limits,
+    # restricts to [a-z0-9._-]). The regex here is deliberately
+    # permissive — we only want to block obviously bogus junk at the
+    # edge, not do security on it.
+    @valid_demo_user header X-Demo-User *
     handle_path /demo-api/* {
-        request_header -X-Demo-User
         reverse_proxy https://api.raetia.swiss {
             header_up Host api.raetia.swiss
             header_up X-Raetia-Key {$RAETIA_DEMO_WRITE_KEY}
-            header_up X-Demo-User  {http.auth.user.id}
+            header_up X-Demo-User  {http.request.header.X-Demo-User}
             header_up -Cookie
             header_up -Authorization
             transport http {

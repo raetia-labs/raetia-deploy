@@ -203,6 +203,27 @@
 
   main { max-width: 1120px; margin: 32px auto; padding: 0 32px; }
 
+  /* ---- public-sandbox notice (Phase C·P2) ----
+     A small amber-tinted banner at the top of <main> telling the visitor
+     this is a shared live sandbox. Explains the per-browser isolation
+     model and the service-side caps so a 429 isn't a surprise. The
+     user's sandbox id is shown as an abbreviated UUID chip; a reset
+     link calls POST /v1/demo/sandbox/reset. */
+  .sandbox-notice {
+    margin: 0 0 18px; padding: 10px 14px;
+    background: #fdf6e3; border: 1px solid #e9d79b; border-radius: 10px;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    font-size: 13px; color: #5a4600;
+  }
+  .sandbox-notice .emoji { font-size: 15px; }
+  .sandbox-notice code { background: rgba(0,0,0,0.05); padding: 1px 5px; border-radius: 3px; font-family: var(--mono); font-size: 11.5px; color: #3a2e00; }
+  .sandbox-notice .caps { color: #7a5a00; }
+  .sandbox-notice button.reset {
+    margin-left: auto; background: #fff; border: 1px solid #d6c184; color: #5a4600;
+    border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer;
+  }
+  .sandbox-notice button.reset:hover { background: #f7ec9f; }
+
   /* ---- hero ---- */
   .hero { margin-bottom: 28px; }
   .hero h1 { font-size: 28px; margin: 0 0 10px; letter-spacing: -0.01em; }
@@ -521,6 +542,24 @@
 </aside>
 
 <main>
+  <!-- Phase C·P2 — public-sandbox notice. Shown at the top of every page
+       load so visitors understand: (1) this is a live sandbox, not a
+       marketing demo; (2) each browser gets its own tenant; (3) there
+       are caps and a reset button. -->
+  <div class="sandbox-notice" role="status" aria-live="polite">
+    <span class="emoji" aria-hidden="true">🧪</span>
+    <span>
+      <strong>Public sandbox.</strong>
+      Each browser gets its own isolated tenant. Your sandbox id is
+      <code id="sandbox-notice-id">—</code>.
+      <span class="caps">Caps: up to 20 keys, 200 signs per key — call reset or clear site data to start fresh.</span>
+    </span>
+    <button type="button" class="reset" id="sandbox-notice-reset"
+            title="POST /v1/demo/sandbox/reset — clears every sign event under your sandbox tenants">
+      Reset my sandbox
+    </button>
+  </div>
+
   <section class="hero">
     <h1>Business documents that prove who sent them and whether they've been changed.</h1>
     <p class="lead">
@@ -947,6 +986,26 @@ const GLEIF_STATIC = {
 // embedded GLEIF_STATIC map. Phase B will replace this with a live lookup
 // endpoint on the service that caches the GLEIF response.
 // ---------------------------------------------------------------------------
+// Phase C·P2. The site is now public (no basic_auth), so the backend
+// can no longer derive X-Demo-User from a basic-auth principal. We
+// generate a UUID per browser on first visit, persist it in
+// localStorage, and send it as X-Demo-User on every /demo-api/* call.
+// Each browser gets its own sandbox tenant on the service side. The
+// UUID is 122 bits of entropy — collision/guessing risk is negligible
+// for a sandbox demo.
+const DEMO_USER_LS_KEY = "raetia-demo-user";
+function getDemoUserId() {
+  let id = null;
+  try { id = localStorage.getItem(DEMO_USER_LS_KEY); } catch {}
+  if (!id || !/^[a-f0-9-]{8,64}$/.test(id)) {
+    id = (crypto.randomUUID ? crypto.randomUUID()
+                            : "visitor-" + Math.random().toString(36).slice(2, 12));
+    try { localStorage.setItem(DEMO_USER_LS_KEY, id); } catch {}
+  }
+  return id;
+}
+const DEMO_USER_ID = getDemoUserId();
+
 async function api(method, path, body) {
   if (method === "GET" && path.startsWith("/gleif/")) {
     const lei = path.slice("/gleif/".length);
@@ -954,9 +1013,11 @@ async function api(method, path, body) {
     if (!rec) throw new Error("LEI " + lei + " not in GLEIF cache");
     return rec;
   }
+  const headers = { "X-Demo-User": DEMO_USER_ID };
+  if (body) headers["Content-Type"] = "application/json";
   const resp = await fetch("/demo-api" + path, {
     method,
-    headers: body ? { "Content-Type": "application/json" } : {},
+    headers,
     body: body ? JSON.stringify(body) : undefined,
     credentials: "same-origin"
   });
@@ -2014,6 +2075,44 @@ insBumpCount();
 
 // Reset the current viewer's sandbox (every scenario) — clears all events
 // in their sandbox tenants and re-renders chains. Public anchors untouched.
+// Phase C·P2 — populate the public-sandbox notice banner with the
+// visitor's own DEMO_USER_ID (abbreviated for legibility), and wire the
+// in-banner reset button. The existing top-right #reset-sandbox-btn
+// still works too; both paths call the same POST /v1/demo/sandbox/reset.
+(function initPublicSandboxNotice() {
+  const idEl = document.getElementById("sandbox-notice-id");
+  if (idEl) {
+    const short = DEMO_USER_ID.length > 12
+      ? DEMO_USER_ID.slice(0, 8) + "…" + DEMO_USER_ID.slice(-4)
+      : DEMO_USER_ID;
+    idEl.textContent = short;
+    idEl.title = DEMO_USER_ID;
+  }
+  const resetBtn = document.getElementById("sandbox-notice-reset");
+  if (resetBtn) {
+    resetBtn.addEventListener("click", async () => {
+      const prev = resetBtn.textContent;
+      resetBtn.disabled = true;
+      resetBtn.textContent = "resetting…";
+      try {
+        const r = await api("POST", "/v1/demo/sandbox/reset", {});
+        for (const sc of Object.values(SCENARIOS)) {
+          delete lastSigned[sc.tab];
+          sc._workingDoc = JSON.parse(JSON.stringify(sc.document));
+          sc._tampered = false;
+        }
+        Object.values(SCENARIOS).forEach(renderScenario);
+        resetBtn.textContent = `cleared ${r.cleared_events} events`;
+        setTimeout(() => { resetBtn.textContent = prev; resetBtn.disabled = false; }, 2000);
+      } catch (err) {
+        resetBtn.textContent = "reset failed";
+        setTimeout(() => { resetBtn.textContent = prev; resetBtn.disabled = false; }, 2500);
+        console.error(err);
+      }
+    });
+  }
+})();
+
 document.getElementById("reset-sandbox-btn").addEventListener("click", async () => {
   const btn = document.getElementById("reset-sandbox-btn");
   const prev = btn.textContent;
