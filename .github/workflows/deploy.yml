@@ -23,7 +23,16 @@ jobs:
           script: |
             set -euo pipefail
             cd /opt/raetia-deploy
+            # Capture pre-pull HEAD so we can diff changed paths later.
+            # Caddy's sites.d is bind-mounted read-only into the running
+            # container; a `git pull` updates the file on disk but Caddy
+            # keeps serving its last-loaded config until either the
+            # container is recreated or `caddy reload` is invoked. Without
+            # this check, Caddy-only PRs land in git and silently never
+            # reach the running proxy — we hit this in prod on 2026-12-30.
+            PREV_HEAD=$(git rev-parse HEAD)
             git pull --ff-only origin main
+            NEW_HEAD=$(git rev-parse HEAD)
 
             # Force the service image's :latest tag off the local daemon
             # before pulling. Otherwise docker (occasionally) resolves
@@ -46,6 +55,17 @@ jobs:
             # uptimes.
             docker compose -f compose/docker-compose.yml --env-file .env up -d --remove-orphans --force-recreate service
             docker compose -f compose/docker-compose.yml --env-file .env up -d --remove-orphans
+
+            # Reload Caddy in place when sites.d or Caddyfile changed in
+            # this pull. `caddy reload` is zero-downtime and much faster
+            # than recreating the container (which also drops in-flight
+            # TLS). Scoped to Caddy-file changes to avoid reloading when
+            # nothing touched the proxy config.
+            if [ "$PREV_HEAD" != "$NEW_HEAD" ] && \
+               git diff --name-only "$PREV_HEAD" "$NEW_HEAD" | grep -qE '^caddy/(sites\.d/.*\.caddy|Caddyfile)$'; then
+              echo "Caddy config changed — reloading"
+              docker exec raetia-caddy-1 caddy reload --config /etc/caddy/Caddyfile
+            fi
 
             docker system prune -f --filter "until=168h"
             docker compose -f compose/docker-compose.yml --env-file .env ps
