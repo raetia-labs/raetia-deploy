@@ -53,19 +53,21 @@ unattended boot. Mitigations:
 3. `access_rules` on the app credential can further restrict it to GET on
    exactly one secret UUID — see § Future hardening below.
 
-## VPS install (one-time, run as root)
+## VPS install (one-time)
 
 Assumes the VPS already has Docker, OpenBao configured in raft mode, and
-`/opt/raetia-deploy` cloned. Everything else is this runbook.
+`/opt/raetia-deploy` cloned. Run as the `raetia` user (passwordless sudo
+is already configured for that account per the bootstrap). Every command
+below uses `sudo` explicitly so it's clear which step needs elevation.
 
 ### 1. Install the OpenStack CLI
 
 ```bash
-apt-get update
-apt-get install -y python3-openstackclient python3-barbicanclient
+sudo apt-get update
+sudo apt-get install -y python3-openstackclient python3-barbicanclient
 ```
 
-Verify:
+Verify (no sudo needed):
 
 ```bash
 openstack --version
@@ -75,12 +77,17 @@ openstack --version
 ### 2. Write `/etc/openstack/clouds.yaml` (0600 root:root)
 
 This file carries the application credential ID and secret. It never goes
-to git. Copy the template and fill the secret from 1Password ("Raetia
-Barbican app-credential"):
+to git. Create the directory (0700 root-only so even `ls` refuses for the
+`raetia` user), then open an editor under sudo and paste the YAML:
 
 ```bash
-install -d -m 0700 -o root -g root /etc/openstack
-cat > /etc/openstack/clouds.yaml <<'YAML'
+sudo install -d -m 0700 -o root -g root /etc/openstack
+sudo nano /etc/openstack/clouds.yaml
+```
+
+Paste:
+
+```yaml
 clouds:
   raetia-barbican:
     auth_type: v3applicationcredential
@@ -91,40 +98,52 @@ clouds:
     identity_api_version: 3
     interface: public
     region_name: dc3-a
-YAML
-chmod 0600 /etc/openstack/clouds.yaml
-chown root:root /etc/openstack/clouds.yaml
 ```
 
-Replace `PASTE_FROM_1PASSWORD` with the 86-char application_credential_secret.
+Replace `PASTE_FROM_1PASSWORD` with the 86-char **application_credential_secret**
+from 1Password → "Raetia Barbican app-credential" → `secret` field. That is
+NOT the OpenStack user password — they're two different secrets. The user
+password only exists on the operator's laptop. The VPS uses the scoped
+application credential and knows nothing about the user login.
 
-Smoke-test auth without touching OpenBao yet:
+Save (`Ctrl-O`, `Enter`, `Ctrl-X`), then lock the file down:
 
 ```bash
-openstack --os-cloud=raetia-barbican secret list -f json
-# expected: [] with one secret listed (raetia-openbao-unseal-shards)
+sudo chmod 0600 /etc/openstack/clouds.yaml
+sudo chown root:root /etc/openstack/clouds.yaml
+sudo ls -la /etc/openstack/clouds.yaml
+# expected: -rw------- 1 root root  <size>  <date>
+```
+
+Smoke-test auth without touching OpenBao yet. `sudo` is required because
+only root can read the file:
+
+```bash
+sudo openstack --os-cloud=raetia-barbican secret list -f json
+# expected: one entry — raetia-openbao-unseal-shards at
+# https://api.pub1.infomaniak.cloud/keymanager/v1/secrets/19025d00-...
 ```
 
 ### 3. Install the fetcher script and systemd unit
 
 ```bash
-install -m 0755 -o root -g root \
+sudo install -m 0755 -o root -g root \
   /opt/raetia-deploy/scripts/openbao-autounseal.sh \
   /usr/local/bin/openbao-autounseal.sh
 
-install -m 0644 -o root -g root \
+sudo install -m 0644 -o root -g root \
   /opt/raetia-deploy/systemd/openbao-autounseal.service \
   /etc/systemd/system/openbao-autounseal.service
 
-systemctl daemon-reload
+sudo systemctl daemon-reload
 ```
 
 ### 4. Enable on boot + test now
 
 ```bash
-systemctl enable openbao-autounseal.service
-systemctl start openbao-autounseal.service
-journalctl -u openbao-autounseal.service --no-pager
+sudo systemctl enable openbao-autounseal.service
+sudo systemctl start openbao-autounseal.service
+sudo journalctl -u openbao-autounseal.service --no-pager
 ```
 
 Expected journal (abridged):
@@ -143,10 +162,13 @@ and was manually unsealed. That's the idempotent path — successful no-op.
 ```bash
 docker restart raetia-openbao-1
 sleep 2
-systemctl start openbao-autounseal.service
-journalctl -u openbao-autounseal.service --no-pager -n 30
+sudo systemctl start openbao-autounseal.service
+sudo journalctl -u openbao-autounseal.service --no-pager -n 30
 curl -s https://api.raetia.swiss/health
 ```
+
+(`docker restart` doesn't need sudo because the `raetia` user is in the
+`docker` group.)
 
 Expected: journal shows "fetching Shamir shards from Barbican" and
 "OpenBao unsealed successfully". `/health` returns 200 within ~30s.
