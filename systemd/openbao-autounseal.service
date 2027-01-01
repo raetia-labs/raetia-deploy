@@ -1,0 +1,31 @@
+[Unit]
+Description=Auto-unseal OpenBao on boot via Infomaniak Barbican (Task #17)
+Documentation=file:///opt/raetia-deploy/docs/openbao-autounseal.md
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# The script is idempotent: if already unsealed, exits 0 immediately.
+ExecStart=/usr/local/bin/openbao-autounseal.sh
+# No auto-retry. A failure is either a transient Barbican blip (next boot
+# or manual systemctl start retry fixes it) or a real misconfiguration
+# (app credential rotated, clouds.yaml wrong) that needs a human. We want
+# the failure to be visible in `systemctl status`, not masked by retries.
+RemainAfterExit=no
+StandardOutput=journal
+StandardError=journal
+# Root is required for both the docker socket and the 0600 clouds.yaml.
+# No DynamicUser / PrivateTmp — we need real network and docker access.
+User=root
+Group=root
+# Harden the process where we can without breaking docker access.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/run/docker.sock
+ProtectHome=yes
+PrivateDevices=yes
+
+[Install]
+WantedBy=multi-user.target
