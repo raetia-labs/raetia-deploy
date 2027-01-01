@@ -94,15 +94,26 @@ log "received ${count} shards from Barbican"
 
 # --- Pipe shards into `bao operator unseal` -----------------------------------
 #
-# Reading the key via stdin (`bao operator unseal -`) keeps it out of argv,
-# so it doesn't show up in `ps auxf` even briefly. Each call returns the
-# current sealed state; after the threshold (3), OpenBao unseals and
-# subsequent calls are no-ops.
+# Shard is passed as argv to `docker exec CONTAINER bao operator unseal KEY`.
+# The earlier design piped the shard into `bao operator unseal -` via stdin
+# to keep it out of argv, but OpenBao 2.x's stdin reader for `-` includes
+# the trailing newline in the key, which makes the Vault REST API reject it
+# with "'key' must be a valid hex or base64 string" (400). Observed live on
+# 2027-01-01 — fix is to pass the key as a CLI argument.
+#
+# Trade-off: the key is visible via `ps` inside the raetia-openbao-1
+# container for the ~100 ms each `docker exec` call runs. Mitigations:
+# the container has no other processes that could read its /proc, and
+# the Docker daemon on the VPS is root-only anyway, so anyone who could
+# `docker top` already controls the host.
+#
+# Each call returns the current sealed state; after the threshold (3),
+# OpenBao unseals and subsequent calls become no-ops.
 
 printf '%s\n' "$shards" | while IFS= read -r shard; do
   [ -z "$shard" ] && continue
-  printf '%s\n' "$shard" | docker exec -i "$CONTAINER" bao operator unseal - >/dev/null \
-    || die "bao operator unseal rejected a shard — wrong shard stored in Barbican?"
+  docker exec "$CONTAINER" bao operator unseal "$shard" >/dev/null \
+    || die "bao operator unseal rejected a shard — wrong content stored in Barbican?"
 done
 
 # --- Verify ------------------------------------------------------------------
