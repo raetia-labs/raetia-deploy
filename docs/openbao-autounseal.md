@@ -21,7 +21,7 @@ openbao-autounseal.service (systemd oneshot) fires
   ├─ waits for container + bao HTTP
   ├─ if already unsealed → exit 0
   ├─ openstack --os-cloud=raetia-barbican secret get → 3 shards
-  ├─ for each shard: `bao operator unseal -` via docker exec stdin
+  ├─ for each shard: `docker exec raetia-openbao-1 bao operator unseal KEY` (argv)
   └─ verify sealed=false, exit 0
   ↓
 raetia-service (compose restart policy) reconnects
@@ -53,19 +53,172 @@ unattended boot. Mitigations:
 3. `access_rules` on the app credential can further restrict it to GET on
    exactly one secret UUID — see § Future hardening below.
 
-## VPS install (one-time, run as root)
+## One-time Infomaniak setup (operator's laptop)
+
+Done once on the laptop before the VPS install. If you're rebuilding from
+scratch or onboarding a new operator, walk through all five steps. If the
+Barbican KMS already exists (check: `openstack --os-cloud=raetia-kms
+secret list -f json` from the laptop returns a non-empty list), skip to
+"VPS install".
+
+### A. Order the Infomaniak Public Cloud product
+
+Infomaniak manager → `manager.infomaniak.com/v3/2660913/ng/public-cloud`
+→ **Order** → pick "Public Cloud" at the lowest resource tier. A product
+named "Raetia" (or whatever you choose) is created in the account's
+billing container. It goes operational within minutes; you'll get a
+"Public Cloud - Raetia : operational since …" email.
+
+Note: this is just the billing shell — there's no OpenStack project yet.
+Billing starts immediately (the free CHF 0 grace period expired by
+2026-12-31). Barbican + one application credential costs a few CHF/month
+at most.
+
+### B. Create the OpenStack project inside the product
+
+In the same Public Cloud dashboard, click the 3-dots menu on your Raetia
+row → **Projects** → **New project**. Fill:
+
+- **Project name**: `raetia-kms`
+- **Access name**: leave as the auto-generated `PCU-XXXXXXX`
+- **Description**: `Barbican KMS for OpenBao Shamir-shard auto-unseal`
+- **OpenStack access password**: choose `Create now` (not "Send procedure
+  by email"), type a strong password meeting the shown rules (1 lower / 1
+  upper / 1 digit / 1 special / 8 chars min).
+
+**Save the password to 1Password immediately** as "Infomaniak OpenStack —
+raetia-kms" before clicking Create. You won't see it again on-screen
+after creation, and the VPS never needs it — but you'll need it on the
+laptop for the next two steps.
+
+The resulting project has an Infomaniak project ID (`57008` here), an
+OpenStack project ID (`PCP-XXXXXXX`), and a user ID (`PCU-XXXXXXX`).
+
+### C. Configure `~/.config/openstack/clouds.yaml` on the laptop
+
+From the project's dashboard → 3-dots menu on the PCU access row →
+**Download the clouds.yaml file**. The file lands in `~/Downloads/` as
+`PCU-XXXXXXX-clouds.yaml`. Move it into the standard location:
+
+```zsh
+mkdir -p ~/.config/openstack
+mv ~/Downloads/PCU-*-clouds.yaml ~/.config/openstack/clouds.yaml
+```
+
+Optionally, rename the default keys (`PCP-XXXXXXX-dc3-a`, `…-dc4-a`) to
+friendly aliases (`raetia-kms`, `raetia-kms-zurich`) so CLI invocations
+read naturally. The file carries no secret (password field is empty) —
+you supply the password via `OS_PASSWORD` env var or the interactive
+prompt.
+
+Smoke-test auth from the laptop (one-time `openstackclient` install):
+
+```zsh
+brew install openstackclient    # or: pipx install python-openstackclient
+
+read -s "OS_PASSWORD?OpenStack password: "; export OS_PASSWORD; echo
+openstack --os-cloud=raetia-kms catalog list --format value -c Name -c Type
+# expected output includes: identity, key-manager (that's Barbican), compute, ...
+```
+
+If `key-manager` is in the catalogue, Barbican is available on this
+project. If it's missing, check the dashboard — some Infomaniak account
+tiers hide Barbican behind an additional enable step.
+
+### D. Create a scoped Application Credential
+
+Scope it to Barbican `creator` only so if the VPS is compromised the
+attacker gets read/write on Barbican, not whole-project access:
+
+```zsh
+openstack --os-cloud=raetia-kms application credential create \
+  raetia-openbao-autounseal \
+  --description "VPS auto-unseal — reads OpenBao Shamir shards from Barbican at boot" \
+  --role creator \
+  --format yaml
+```
+
+The `Secret` field is shown **once, right now, never again**. Copy both
+`ID` (credential UUID) and `Secret` (86-char value) into a new 1Password
+entry called "Raetia Barbican app-credential". If you lose the secret
+you rotate the credential — there's no recovery.
+
+Also save the `ID` in memory notes (`raetia-infra.md`): this is what the
+VPS-side clouds.yaml will carry as `application_credential_id`. The
+secret stays in 1Password only.
+
+### E. Upload 3 of 5 Shamir shards to Barbican
+
+From 1Password → "Raetia OpenBao — root" — pick any 3 of the 5 unseal
+keys (not the root token, not the service token). The other 2 stay
+offline in 1Password as break-glass.
+
+```zsh
+# Prove the app credential itself works before trusting it with secrets
+unset OS_PASSWORD
+export OS_AUTH_TYPE=v3applicationcredential
+export OS_APPLICATION_CREDENTIAL_ID=<UUID from step D>
+export OS_AUTH_URL=https://api.pub1.infomaniak.cloud/identity/v3
+export OS_REGION_NAME=dc3-a
+export OS_INTERFACE=public
+export OS_IDENTITY_API_VERSION=3
+read -s "OS_APPLICATION_CREDENTIAL_SECRET?Barbican app-cred secret: "
+export OS_APPLICATION_CREDENTIAL_SECRET; echo
+openstack secret list -f json
+# expected: []  (auth works, nothing stored yet)
+
+# Silent-read the 3 shards (no echo, no shell history, no ps-visible argv)
+read -s "S1?Shamir shard 1: "; echo
+read -s "S2?Shamir shard 2: "; echo
+read -s "S3?Shamir shard 3: "; echo
+
+# Write to a 0700 tmpfile just long enough to upload
+umask 077
+tmpfile=$(mktemp -t raetia-shards)
+printf '%s\n%s\n%s\n' "$S1" "$S2" "$S3" > "$tmpfile"
+
+openstack secret store \
+  --name raetia-openbao-unseal-shards \
+  --payload-content-type text/plain \
+  --file "$tmpfile"
+
+# Scrub tmpfile and shell variables immediately
+rm -P "$tmpfile" 2>/dev/null || rm "$tmpfile"
+unset S1 S2 S3 tmpfile
+```
+
+The output prints `Secret href` — a URL ending in a UUID. Record the
+UUID in memory (`raetia-infra.md`) and in the fetcher script's
+`SECRET_HREF` constant. You've now got everything the VPS needs.
+
+Verify the round-trip works before moving to the VPS:
+
+```zsh
+HREF=<Secret href from above>
+openstack secret get --payload "$HREF" --payload_content_type text/plain -f value \
+  | awk '{ printf "line %d: len=%d\n", NR, length }'
+# expected: three lines, each len=44 (for OpenBao's unpadded-base64 33-byte shards)
+```
+
+If you see 3 lines of expected length, the Barbican side is done. Move
+on to the VPS.
+
+## VPS install (one-time)
 
 Assumes the VPS already has Docker, OpenBao configured in raft mode, and
-`/opt/raetia-deploy` cloned. Everything else is this runbook.
+`/opt/raetia-deploy` cloned. SSH in as the `raetia` user (passwordless
+sudo is already configured by the bootstrap); every step below uses
+`sudo` explicitly so it's clear which needs elevation. No one logs in
+as root directly.
 
 ### 1. Install the OpenStack CLI
 
 ```bash
-apt-get update
-apt-get install -y python3-openstackclient python3-barbicanclient
+sudo apt-get update
+sudo apt-get install -y python3-openstackclient python3-barbicanclient
 ```
 
-Verify:
+Verify (no sudo needed):
 
 ```bash
 openstack --version
@@ -75,12 +228,23 @@ openstack --version
 ### 2. Write `/etc/openstack/clouds.yaml` (0600 root:root)
 
 This file carries the application credential ID and secret. It never goes
-to git. Copy the template and fill the secret from 1Password ("Raetia
-Barbican app-credential"):
+to git. Create the directory with 0700 root-only perms (so even `ls`
+refuses for the `raetia` user), then open an editor under sudo and paste
+the YAML. You'll replace `PASTE_FROM_1PASSWORD` with the 86-char
+**application_credential_secret** from 1Password → "Raetia Barbican
+app-credential" → `secret` field. That is NOT the OpenStack user password
+— they're two different secrets. The user password only exists on the
+operator's laptop. The VPS uses the scoped application credential and
+knows nothing about the user login.
 
 ```bash
-install -d -m 0700 -o root -g root /etc/openstack
-cat > /etc/openstack/clouds.yaml <<'YAML'
+sudo install -d -m 0700 -o root -g root /etc/openstack
+sudo nano /etc/openstack/clouds.yaml
+```
+
+Paste:
+
+```yaml
 clouds:
   raetia-barbican:
     auth_type: v3applicationcredential
@@ -91,40 +255,46 @@ clouds:
     identity_api_version: 3
     interface: public
     region_name: dc3-a
-YAML
-chmod 0600 /etc/openstack/clouds.yaml
-chown root:root /etc/openstack/clouds.yaml
 ```
 
-Replace `PASTE_FROM_1PASSWORD` with the 86-char application_credential_secret.
-
-Smoke-test auth without touching OpenBao yet:
+Save (`Ctrl-O`, `Enter`, `Ctrl-X`), then lock the file down:
 
 ```bash
-openstack --os-cloud=raetia-barbican secret list -f json
-# expected: [] with one secret listed (raetia-openbao-unseal-shards)
+sudo chmod 0600 /etc/openstack/clouds.yaml
+sudo chown root:root /etc/openstack/clouds.yaml
+sudo ls -la /etc/openstack/clouds.yaml
+# expected: -rw------- 1 root root  <size>  <date>
+```
+
+Smoke-test auth without touching OpenBao yet. `sudo` is required because
+only root can read the file:
+
+```bash
+sudo openstack --os-cloud=raetia-barbican secret list -f json
+# expected: one entry — raetia-openbao-unseal-shards at
+# https://api.pub1.infomaniak.cloud/keymanager/v1/secrets/19025d00-...
 ```
 
 ### 3. Install the fetcher script and systemd unit
 
 ```bash
-install -m 0755 -o root -g root \
+sudo install -m 0755 -o root -g root \
   /opt/raetia-deploy/scripts/openbao-autounseal.sh \
   /usr/local/bin/openbao-autounseal.sh
 
-install -m 0644 -o root -g root \
+sudo install -m 0644 -o root -g root \
   /opt/raetia-deploy/systemd/openbao-autounseal.service \
   /etc/systemd/system/openbao-autounseal.service
 
-systemctl daemon-reload
+sudo systemctl daemon-reload
 ```
 
 ### 4. Enable on boot + test now
 
 ```bash
-systemctl enable openbao-autounseal.service
-systemctl start openbao-autounseal.service
-journalctl -u openbao-autounseal.service --no-pager
+sudo systemctl enable openbao-autounseal.service
+sudo systemctl start openbao-autounseal.service
+sudo journalctl -u openbao-autounseal.service --no-pager
 ```
 
 Expected journal (abridged):
@@ -143,13 +313,38 @@ and was manually unsealed. That's the idempotent path — successful no-op.
 ```bash
 docker restart raetia-openbao-1
 sleep 2
-systemctl start openbao-autounseal.service
-journalctl -u openbao-autounseal.service --no-pager -n 30
+sudo systemctl start openbao-autounseal.service
+sudo journalctl -u openbao-autounseal.service --no-pager -n 30
 curl -s https://api.raetia.swiss/health
 ```
 
-Expected: journal shows "fetching Shamir shards from Barbican" and
-"OpenBao unsealed successfully". `/health` returns 200 within ~30s.
+(`docker restart` doesn't need sudo because the `raetia` user is in the
+`docker` group.)
+
+Expected: journal shows "fetching Shamir shards from Barbican", "received
+3 shards", "OpenBao unsealed successfully". `/health` returns
+`{"db":true,"status":"healthy"}` within ~5s. Live-fire on 2027-01-01
+measured ~4s from `systemctl start` to unsealed.
+
+### Live-fire lessons (2027-01-01)
+
+Two bugs shaped the final working script:
+
+1. **Shard passed via stdin had a trailing newline.** The first version
+   of the script piped each shard into `bao operator unseal -` to keep the
+   key out of argv. OpenBao 2.x's `-` reader includes the trailing \n, so
+   the Vault REST API validator saw a 45-char input and rejected it with
+   `'key' must be a valid hex or base64 string` (HTTP 400). Fix: pass as
+   argv — `docker exec CONTAINER bao operator unseal "$shard"`. The key is
+   briefly visible via `ps` inside the container for the ~100ms per call;
+   accepted because no other processes run inside that container and the
+   Docker daemon is root-only.
+
+2. **`scripts/openbao-unseal.sh` (the manual break-glass script) calls
+   `bao` on the host.** The `bao` binary isn't installed on the VPS host
+   — it only lives inside the openbao container. Manual unseal must use
+   `docker exec -it raetia-openbao-1 bao operator unseal` three times
+   interactively. Follow-up PR to fix that script tracked in memory.
 
 ## Rotation — OpenBao unseal keys
 
